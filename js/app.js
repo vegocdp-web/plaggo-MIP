@@ -1,0 +1,651 @@
+import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
+import { showToast } from './components/modal.js';
+import { icon } from './icons.js';
+import { renderAuditFolder } from './modules/auditFolder.js';
+import { renderBilling } from './modules/billing.js';
+import { renderCertificates } from './modules/certificates.js';
+import { renderClients } from './modules/clients.js';
+import { applyBrandingTheme, renderCustomization } from './modules/customization.js';
+import { renderDashboard } from './modules/dashboard.js';
+import { renderFieldReport } from './modules/fieldReport.js';
+import { renderInventory } from './modules/inventory.js';
+import { renderQuotes } from './modules/quotes.js';
+import { renderTeamSettings } from './modules/teamSettings.js';
+import { renderTrends } from './modules/trends.js';
+import { renderWorkOrders } from './modules/workOrders.js';
+import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
+import { store } from './store.js';
+import { signInCloud, signUpCloud } from './supabaseClient.js';
+import { decodeVerifyPayload, escapeHtml } from './utils.js';
+
+const ADMIN_NAV = [
+  { id: 'dashboard', label: 'Resumen y Agenda', icon: 'layout-dashboard', section: 'Operación' },
+  { id: 'clients', label: 'Clientes', icon: 'users', section: 'Operación' },
+  { id: 'quotes', label: 'Cotizaciones', icon: 'file-text', section: 'Operación' },
+  { id: 'workOrders', label: 'Órdenes de Trabajo', icon: 'clipboard-list', section: 'Operación' },
+  { id: 'fieldReport', label: 'Reporte en Campo', icon: 'smartphone', section: 'Campo' },
+  { id: 'certificates', label: 'Certificados', icon: 'award', section: 'Campo' },
+  { id: 'trends', label: 'Tendencias', icon: 'trending-up', section: 'Campo' },
+  { id: 'inventory', label: 'Inventario', icon: 'package', section: 'Control' },
+  { id: 'billing', label: 'Facturación', icon: 'receipt', section: 'Control' },
+  { id: 'auditFolder', label: 'Carpeta Sanitaria', icon: 'folder-check', section: 'Control' },
+  { id: 'teamSettings', label: 'Empresa y Técnicos', icon: 'settings', section: 'Control' },
+  { id: 'customization', label: 'Personalización', icon: 'palette', section: 'Control' }
+];
+
+const TECH_ALLOWED_ROUTES = ['workOrders', 'fieldReport', 'inventory'];
+const CLIENT_DOT_COLORS = ['#84cc16', '#e11d48', '#7c3aed', '#0ea5e9', '#f59e0b'];
+
+let activeRoute = 'dashboard';
+let routeParams = {};
+let mobileSidebarOpen = false;
+let searchQuery = '';
+
+function navigate(route, params = {}) {
+  const state = store.getState();
+  activeRoute = state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(route) ? 'workOrders' : route;
+  routeParams = params || {};
+  mobileSidebarOpen = false;
+  searchQuery = '';
+  renderApp();
+}
+
+function renderNavCounts(routeId, tenant) {
+  if (routeId === 'workOrders') {
+    const open = tenant.workOrders.filter((w) => w.status !== 'Completada' && w.status !== 'Cancelada').length;
+    return open > 0 ? `<span class="nav-count">${open}</span>` : '';
+  }
+  if (routeId === 'teamSettings') {
+    const q = store.getTechQuota();
+    return `<span class="nav-count">${q.activeCount}/${q.totalSeats}</span>`;
+  }
+  return '';
+}
+
+function buildSearchResults(query, tenant) {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const results = [];
+  for (const c of tenant.clients) {
+    if (c.businessName.toLowerCase().includes(q) || c.taxId.toLowerCase().includes(q)) {
+      results.push({ label: c.businessName, tag: 'Cliente', route: 'clients', params: { clientId: c.id } });
+    }
+  }
+  for (const qt of tenant.quotes) {
+    if (qt.folio.toLowerCase().includes(q)) {
+      results.push({ label: qt.folio, tag: `Cotización`, route: 'quotes', params: { highlightId: qt.id } });
+    }
+  }
+  for (const wo of tenant.workOrders) {
+    if (wo.folio.toLowerCase().includes(q) || wo.serviceType.toLowerCase().includes(q)) {
+      results.push({ label: `${wo.folio} — ${wo.serviceType}`, tag: wo.status, route: 'workOrders', params: { highlightId: wo.id } });
+    }
+  }
+  for (const cert of tenant.certificates) {
+    if (cert.folio.toLowerCase().includes(q)) {
+      results.push({ label: cert.folio, tag: 'Certificado', route: 'certificates', params: { certId: cert.id } });
+    }
+  }
+  return results.slice(0, 7);
+}
+
+function renderActiveModule(container) {
+  const ctx = { navigate, params: routeParams };
+  switch (activeRoute) {
+    case 'dashboard': renderDashboard(container, ctx); break;
+    case 'clients': renderClients(container, ctx); break;
+    case 'quotes': renderQuotes(container, ctx); break;
+    case 'workOrders': renderWorkOrders(container, ctx); break;
+    case 'fieldReport': renderFieldReport(container, ctx); break;
+    case 'certificates': renderCertificates(container, ctx); break;
+    case 'trends': renderTrends(container, ctx); break;
+    case 'inventory': renderInventory(container, ctx); break;
+    case 'billing': renderBilling(container, ctx); break;
+    case 'auditFolder': renderAuditFolder(container, ctx); break;
+    case 'teamSettings': renderTeamSettings(container, ctx); break;
+    case 'customization': renderCustomization(container, ctx); break;
+    default: renderDashboard(container, ctx);
+  }
+}
+
+let loginTab = 'cloud';
+let loginError = '';
+let loginInfo = '';
+
+function renderLogin(root) {
+  root.innerHTML = `
+    <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
+      <div class="card view-enter" style="width:100%;max-width:460px;padding:26px;">
+        <div style="margin-bottom:18px;">
+          <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo">
+          <div class="brand-slogan brand-slogan-lg">El cerebro digital de tu empresa MIP.</div>
+          <div class="text-xs text-muted" style="margin-top:4px;">Control de Plagas Profesional · LATAM</div>
+        </div>
+
+        <div class="tabs" style="margin-bottom:16px;">
+          <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Entrar (Nube)</button>
+          <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
+          <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
+          <button type="button" class="tab-btn ${loginTab === 'technician' ? 'active' : ''}" data-login-tab="technician">Demo Técnico</button>
+        </div>
+
+        ${loginError ? `<div class="alert alert-danger" style="margin-bottom:12px;"><span class="text-xs">${escapeHtml(loginError)}</span></div>` : ''}
+        ${loginInfo ? `<div class="alert" style="margin-bottom:12px;background:var(--ok-soft);border:1px solid var(--ok-border);color:var(--ok);"><span class="text-xs">${escapeHtml(loginInfo)}</span></div>` : ''}
+
+        ${loginTab === 'cloud' ? `
+          <form id="login-cloud-form">
+            <div class="form-group">
+              <label class="form-label">Correo electrónico *</label>
+              <input type="email" class="input" name="email" required placeholder="tu@empresa.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña *</label>
+              <input type="password" class="input" name="password" required placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-login-btn" style="margin-top:8px;">Iniciar Sesión en la Nube</button>
+          </form>
+        ` : loginTab === 'cloudSignup' ? `
+          <form id="signup-cloud-form">
+            <div class="form-group">
+              <label class="form-label">Nombre de tu Empresa *</label>
+              <input class="input" name="companyName" required placeholder="Ej. Control Sanitario del Norte">
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label">Tu Nombre *</label>
+                <input class="input" name="fullName" required placeholder="Ing. Juan Pérez">
+              </div>
+              <div class="form-group">
+                <label class="form-label">País</label>
+                <select class="select" name="regionCode">
+                  ${LATAM_COUNTRIES.map((c) => `<option value="${c.code}" ${c.code === 'MX' ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Correo electrónico *</label>
+              <input type="email" class="input" name="email" required placeholder="tu@empresa.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña (mín. 6 caracteres) *</label>
+              <input type="password" class="input" name="password" required minlength="6" placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-signup-btn" style="margin-top:8px;">Crear Empresa y Entrar</button>
+          </form>
+        ` : loginTab === 'admin' ? `
+          <form id="login-admin-form">
+            <div class="form-group">
+              <label class="form-label">Correo electrónico (Demo local)</label>
+              <input type="email" class="input" name="email" required placeholder="alejandro@plaggomx.com" value="alejandro@plaggomx.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña</label>
+              <input type="password" class="input" name="password" required placeholder="••••••••" value="admin123">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:8px;">Ingresar en Modo Demo Local</button>
+          </form>
+        ` : `
+          <form id="login-tech-form">
+            <div class="form-group">
+              <label class="form-label">Teléfono / WhatsApp (Demo local)</label>
+              <input class="input" name="phone" required placeholder="55 3210 4411" value="55 3210 4411">
+            </div>
+            <div class="form-group">
+              <label class="form-label">PIN de acceso (4 dígitos)</label>
+              <input type="password" class="input mono" name="pin" required maxlength="6" placeholder="1234" value="1234">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:8px;">Ingresar a Mi Ruta (Demo)</button>
+          </form>
+        `}
+
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+          <div class="text-xs text-muted" style="margin-bottom:8px;">Accesos rápidos de prueba (Demo local):</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" data-quick-admin="alejandro@plaggomx.com">Admin 1 MX</button>
+            <button type="button" class="btn btn-sm" data-quick-admin="mariana@plaggomx.com">Admin 2 MX</button>
+            <button type="button" class="btn btn-sm" data-quick-tech="55 3210 4411">Técnico MX</button>
+            <button type="button" class="btn btn-sm" data-quick-admin="camila@andinas.co">Admin Colombia</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  root.querySelectorAll('[data-login-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      loginTab = btn.dataset.loginTab;
+      loginError = '';
+      loginInfo = '';
+      renderLogin(root);
+    });
+  });
+
+  root.querySelector('#login-cloud-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#cloud-login-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Conectando...'; }
+    const fd = new FormData(e.target);
+    const res = await signInCloud(fd.get('email'), fd.get('password'));
+    if (res.error) {
+      loginError = res.error.message || 'No se pudo iniciar sesión en Supabase.';
+      renderLogin(root);
+      return;
+    }
+    const ok = await store.hydrateFromCloud();
+    if (!ok) {
+      loginError = 'Sesión iniciada pero falta ejecutar supabase/schema.sql en tu proyecto Supabase.';
+      renderLogin(root);
+      return;
+    }
+    loginError = '';
+    loginInfo = '';
+    activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
+    showToast(`Bienvenido a la nube, ${store.getState().session.name}`, 'ok');
+    renderApp();
+  });
+
+  root.querySelector('#signup-cloud-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#cloud-signup-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Creando empresa...'; }
+    const fd = new FormData(e.target);
+    const res = await signUpCloud({
+      email: fd.get('email'),
+      password: fd.get('password'),
+      fullName: fd.get('fullName'),
+      companyName: fd.get('companyName'),
+      regionCode: fd.get('regionCode')
+    });
+    if (res.error) {
+      loginError = res.error.message || 'No se pudo crear la cuenta en Supabase.';
+      renderLogin(root);
+      return;
+    }
+    if (!res.data?.session) {
+      loginError = '';
+      loginInfo = 'Cuenta creada. Revisa tu correo para confirmar la cuenta y luego inicia sesión en "Entrar (Nube)".';
+      loginTab = 'cloud';
+      renderLogin(root);
+      return;
+    }
+    const ok = await store.hydrateFromCloud();
+    if (ok) {
+      loginError = '';
+      loginInfo = '';
+      activeRoute = 'dashboard';
+      showToast('Empresa creada y conectada a Supabase.', 'ok');
+      renderApp();
+    } else {
+      loginError = 'Usuario creado, pero falta ejecutar supabase/schema.sql en tu Supabase.';
+      renderLogin(root);
+    }
+  });
+
+  root.querySelector('#login-admin-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const res = store.loginAdmin(fd.get('email'), fd.get('password'));
+    if (!res.ok) {
+      loginError = res.error;
+      renderLogin(root);
+      return;
+    }
+    loginError = '';
+    activeRoute = 'dashboard';
+    showToast(`Bienvenido, ${res.session.name}`, 'ok');
+    renderApp();
+  });
+
+  root.querySelector('#login-tech-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const res = store.loginTechnician(fd.get('phone'), fd.get('pin'));
+    if (!res.ok) {
+      loginError = res.error;
+      renderLogin(root);
+      return;
+    }
+    loginError = '';
+    activeRoute = 'workOrders';
+    showToast(`Bienvenido, ${res.session.name}`, 'ok');
+    renderApp();
+  });
+
+  root.querySelectorAll('[data-quick-admin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = store.loginAdmin(btn.dataset.quickAdmin, 'admin123');
+      if (res.ok) {
+        activeRoute = 'dashboard';
+        showToast(`Sesión iniciada: ${res.session.name}`, 'ok');
+        renderApp();
+      }
+    });
+  });
+
+  root.querySelectorAll('[data-quick-tech]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = store.loginTechnician(btn.dataset.quickTech, '1234');
+      if (res.ok) {
+        activeRoute = 'workOrders';
+        showToast(`Sesión iniciada: ${res.session.name}`, 'ok');
+        renderApp();
+      }
+    });
+  });
+}
+
+function renderPublicCertificateVerification(root, token) {
+  const data = decodeVerifyPayload(token);
+  if (!data || !data.f) {
+    root.innerHTML = `
+      <div class="login-screen">
+        <div class="login-card" style="max-width:480px;text-align:center;">
+          <h2 style="margin-bottom:8px;">Código de Verificación Inválido</h2>
+          <p class="text-sm text-secondary" style="margin-bottom:16px;">No se pudo leer la información del certificado en este enlace.</p>
+          <button type="button" class="btn btn-primary" id="verify-go-home">Ir a Plaggo MIP</button>
+        </div>
+      </div>
+    `;
+  } else {
+    root.innerHTML = `
+      <div class="login-screen" style="padding:18px;">
+        <div class="login-card" style="max-width:540px;width:100%;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+            <span class="badge badge-ok" style="font-size:12px;padding:5px 10px;">${icon('shield-check', 14)} CERTIFICADO VERIFICADO</span>
+            <span class="mono fw-700" style="font-size:16px;color:var(--primary);">${escapeHtml(data.f)}</span>
+          </div>
+          <div class="text-xs fw-700 text-muted" style="margin-bottom:10px;">${escapeHtml(data.n || 'NOM-256-SSA1-2012')}</div>
+
+          <div class="card" style="background:var(--surface-alt);margin-bottom:12px;padding:12px;">
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Empresa Emisora:</strong> ${escapeHtml(data.e || '—')}</div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Licencia Sanitaria:</strong> <span class="mono">${escapeHtml(data.l || '—')}</span></div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>RFC / ID Fiscal:</strong> <span class="mono">${escapeHtml(data.r || '—')}</span></div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Establecimiento / Cliente:</strong> ${escapeHtml(data.c || '—')} (${escapeHtml(data.b || '—')})</div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Tipo de Servicio:</strong> ${escapeHtml(data.s || 'Control de Plagas')}</div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Plagas Objetivo:</strong> ${escapeHtml(data.p || 'General')}</div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Fecha de Expedición:</strong> ${escapeHtml(data.i || '—')}</div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Vigencia / Próximo Servicio:</strong> <strong style="color:var(--ok);">${escapeHtml(data.v || '—')}</strong></div>
+            <div class="text-sm" style="margin-bottom:6px;"><strong>Responsable Sanitario:</strong> ${escapeHtml(data.o || '—')}</div>
+            <div class="text-sm"><strong>Técnico Aplicador:</strong> ${escapeHtml(data.t || '—')}</div>
+          </div>
+
+          <button type="button" class="btn btn-block" id="verify-go-home">Ir al Sistema Plaggo MIP</button>
+        </div>
+      </div>
+    `;
+  }
+  root.querySelector('#verify-go-home')?.addEventListener('click', () => {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderApp();
+  });
+}
+
+function renderApp() {
+  const state = store.getState();
+  const root = document.getElementById('app-root');
+  if (!root) return;
+
+  if (window.location.hash.startsWith('#verify=')) {
+    renderPublicCertificateVerification(root, window.location.hash.slice(8));
+    return;
+  }
+
+  if (!state.session) {
+    applyBrandingTheme(null);
+    renderLogin(root);
+    syncAiAssistant({ activeRoute, navigate });
+    return;
+  }
+
+  const tenant = store.getActiveTenant();
+  const region = store.getRegion();
+  applyBrandingTheme(tenant.company);
+
+  if (state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(activeRoute)) {
+    activeRoute = 'workOrders';
+  }
+
+  const isTech = state.role === 'technician';
+  const offline = store.isOffline();
+  const pendingSync = tenant.syncQueue.length;
+  const sections = ['Operación', 'Campo', 'Control'];
+
+  root.innerHTML = `
+    <div class="app-shell ${isTech ? 'tech-mode' : ''}">
+      ${!isTech ? `
+        <aside class="icon-rail" aria-label="Accesos rápidos">
+          <div class="rail-group">
+            <button type="button" class="brand-logo-btn" data-route="dashboard" title="Plaggo MIP">
+              <img src="./assets/plaggo-mark.png" alt="Plaggo MIP">
+            </button>
+            <button type="button" class="rail-btn ${activeRoute === 'dashboard' ? 'active' : ''}" data-route="dashboard" title="Resumen">${icon('layout-dashboard', 18)}</button>
+            <button type="button" class="rail-btn ${activeRoute === 'clients' ? 'active' : ''}" data-route="clients" title="Clientes">${icon('users', 18)}</button>
+            <button type="button" class="rail-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport" title="Reporte en Campo">${icon('smartphone', 18)}</button>
+            <button type="button" class="rail-btn ${activeRoute === 'teamSettings' ? 'active' : ''}" data-route="teamSettings" title="Empresa, País y Técnicos">${icon('settings', 18)}</button>
+          </div>
+          <div class="rail-group">
+            <button type="button" class="rail-btn" id="reset-demo-btn" title="Restaurar datos de prueba">${icon('refresh-cw', 17)}</button>
+          </div>
+        </aside>
+
+        <div class="sidebar-backdrop ${mobileSidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
+        <aside class="sidebar ${mobileSidebarOpen ? 'open' : ''}">
+          <div class="sidebar-brand">
+            <div class="brand-mark" data-route="dashboard" style="cursor:pointer;" title="Ir a Resumen">
+              <img src="./assets/plaggo-mark.png" alt="Logo Plaggo MIP" class="brand-logo-mark">
+              <div style="min-width:0;">
+                <div class="brand-wordmark">Plaggo MIP</div>
+                <div class="text-xs text-muted" style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;">${escapeHtml(tenant.company.name)}</div>
+              </div>
+            </div>
+            <button class="btn btn-sm mobile-menu-btn" id="close-sidebar-btn" aria-label="Cerrar menú">${icon('x', 16)}</button>
+          </div>
+
+          <div class="sidebar-cta">
+            <button type="button" class="sidebar-quick-btn" id="sidebar-new-wo-btn">
+              <span style="display:inline-flex;align-items:center;gap:6px;">${icon('plus', 15)} Nueva Orden</span>
+              <span class="sidebar-quick-kbd">OT</span>
+            </button>
+          </div>
+
+          <nav class="sidebar-nav" aria-label="Módulos principales">
+            ${sections.map((sec) => `
+              <div class="nav-section-label">${sec}</div>
+              ${ADMIN_NAV.filter((item) => item.section === sec).map((item) => `
+                <button type="button" class="nav-item ${activeRoute === item.id ? 'active' : ''}" data-route="${item.id}">
+                  ${icon(item.icon, 16)}
+                  <span>${escapeHtml(item.label)}</span>
+                  ${renderNavCounts(item.id, tenant)}
+                </button>
+              `).join('')}
+            `).join('')}
+          </nav>
+
+          <div class="sidebar-clients">
+            <div class="nav-section-label" style="padding:2px 4px 6px;">Clientes</div>
+            ${tenant.clients.slice(0, 4).map((c, idx) => `
+              <button type="button" class="sidebar-client-link" data-jump-client="${c.id}" title="${escapeHtml(c.businessName)}">
+                <span class="client-dot" style="background:${CLIENT_DOT_COLORS[idx % CLIENT_DOT_COLORS.length]};"></span>
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.businessName)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </aside>
+      ` : ''}
+
+      <div class="main-area">
+        <header class="topbar">
+          <div class="topbar-left">
+            ${!isTech ? `
+              <button type="button" class="btn btn-sm mobile-menu-btn" id="open-sidebar-btn" aria-label="Abrir menú">${icon('menu', 18)}</button>
+              <div class="global-search" id="global-search-box">
+                <span class="global-search-icon">${icon('search', 15)}</span>
+                <input type="search" class="global-search-input" id="global-search-input" value="${escapeHtml(searchQuery)}" placeholder="Buscar clientes, folios, certificados..." autocomplete="off">
+                <div id="global-search-dropdown"></div>
+              </div>
+            ` : `
+              <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="brand-logo-mark" style="width:28px;height:28px;">
+              <div class="topbar-title"><span class="brand-wordmark" style="font-size:15px;">Plaggo MIP</span> <span class="text-muted" style="font-weight:500;">· Campo</span></div>
+            `}
+          </div>
+
+          <div class="topbar-right">
+            <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Abrir Asistente Plaggo MIP">
+              <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
+              <span>Asistente MIP</span>
+            </button>
+            <button type="button" class="conn-pill ${offline ? 'offline' : ''}" id="toggle-offline-btn" title="Clic para probar modo sin conexión">
+              <span class="conn-dot"></span>
+              <span>${offline ? `Sin conexión (${pendingSync})` : (state.session.isCloud ? (store.cloudSyncState === 'syncing' ? 'Guardando nube...' : 'Nube conectada') : 'Demo local')}</span>
+            </button>
+
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="badge badge-primary">${escapeHtml(state.session.name)} (${isTech ? 'Técnico' : 'Admin'})</span>
+              <button type="button" class="btn btn-sm" id="logout-btn" title="Cerrar sesión">Salir</button>
+            </div>
+          </div>
+        </header>
+
+        <main class="content-wrap" id="module-container"></main>
+      </div>
+
+      ${isTech ? `
+        <nav class="tech-bottom-nav" aria-label="Navegación de Técnico">
+          <button type="button" class="tech-nav-btn ${activeRoute === 'workOrders' ? 'active' : ''}" data-route="workOrders">
+            ${icon('navigation', 20)}
+            <span>Mi Ruta</span>
+          </button>
+          <button type="button" class="tech-nav-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport">
+            ${icon('smartphone', 20)}
+            <span>Reporte</span>
+          </button>
+          <button type="button" class="tech-nav-btn ${activeRoute === 'inventory' ? 'active' : ''}" data-route="inventory">
+            ${icon('package', 20)}
+            <span>Inventario</span>
+          </button>
+        </nav>
+      ` : ''}
+    </div>
+  `;
+
+  root.querySelectorAll('[data-route]').forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.route)));
+  root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', () => navigate('workOrders', { openNew: true }));
+  root.querySelectorAll('[data-jump-client]').forEach((btn) => btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.jumpClient })));
+
+  const searchInput = root.querySelector('#global-search-input');
+  const dropdownHost = root.querySelector('#global-search-dropdown');
+
+  function updateSearchDropdown() {
+    if (!dropdownHost) return;
+    if (!searchQuery.trim()) {
+      dropdownHost.innerHTML = '';
+      return;
+    }
+    const results = buildSearchResults(searchQuery, store.getActiveTenant());
+    dropdownHost.innerHTML = `
+      <div class="search-dropdown">
+        ${results.length === 0 ? '<div class="text-xs text-muted" style="padding:8px 10px;">Sin coincidencias</div>' : results.map((res, idx) => `
+          <button type="button" class="search-result-item" data-search-idx="${idx}">
+            <span class="fw-600" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(res.label)}</span>
+            <span class="badge">${escapeHtml(res.tag)}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+    dropdownHost.querySelectorAll('[data-search-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hit = results[Number(btn.dataset.searchIdx)];
+        if (hit) navigate(hit.route, hit.params);
+      });
+    });
+  }
+
+  searchInput?.addEventListener('input', (e) => { searchQuery = e.target.value; updateSearchDropdown(); });
+  searchInput?.addEventListener('focus', () => { if (searchQuery.trim()) updateSearchDropdown(); });
+
+  root.querySelector('#open-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = true; renderApp(); });
+  root.querySelector('#close-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
+  root.querySelector('#sidebar-backdrop')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
+
+  root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
+  root.querySelector('#logout-btn')?.addEventListener('click', () => {
+    store.logout();
+    loginError = '';
+    showToast('Sesión cerrada.', 'info');
+    renderApp();
+  });
+
+  root.querySelector('#toggle-offline-btn')?.addEventListener('click', () => {
+    const wasOffline = store.isOffline();
+    store.toggleOfflineSimulation();
+    showToast(wasOffline ? 'Conexión restablecida. Cola sincronizada.' : 'Modo Sin Conexión simulado activado.', wasOffline ? 'ok' : 'warn');
+    renderApp();
+  });
+
+  root.querySelector('#reset-demo-btn')?.addEventListener('click', () => {
+    if (window.confirm('¿Restaurar los datos demo iniciales de Plaggo MIP?')) {
+      store.resetDemoData();
+      activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
+      routeParams = {};
+      showToast('Datos demo restaurados.', 'ok');
+      renderApp();
+    }
+  });
+
+  const moduleContainer = root.querySelector('#module-container');
+  if (moduleContainer) {
+    moduleContainer.classList.remove('view-enter');
+    void moduleContainer.offsetWidth;
+    moduleContainer.classList.add('view-enter');
+    renderActiveModule(moduleContainer);
+  }
+  syncAiAssistant({ activeRoute, navigate });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest('.btn, .sidebar-quick-btn');
+  if (!btn || btn.disabled) return;
+  const rect = btn.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  const ripple = document.createElement('span');
+  ripple.className = 'btn-ripple';
+  ripple.style.width = `${size}px`;
+  ripple.style.height = `${size}px`;
+  ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+  ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+  btn.appendChild(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#global-search-box')) {
+    const dd = document.getElementById('global-search-dropdown');
+    if (dd && dd.innerHTML) dd.innerHTML = '';
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('online', () => {
+  const synced = store.syncPendingQueue();
+  if (synced > 0) showToast(`Señal recuperada: ${synced} registro(s) sincronizado(s).`, 'ok');
+  renderApp();
+});
+
+window.addEventListener('offline', () => {
+  showToast('Sin conexión. Trabajando en modo local.', 'warn');
+  renderApp();
+});
+
+store.hydrateFromCloud().then((hydrated) => {
+  if (hydrated) {
+    activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
+    renderApp();
+  }
+});
+
+renderApp();

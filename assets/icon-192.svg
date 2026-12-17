@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="pg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c1338"/>
+      <stop offset="100%" stop-color="#5b216b"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="40" fill="url(#pg)"/>
+  <path d="M96 30L46 52v42c0 33 21.5 63 50 71 28.5-8 50-38 50-71V52L96 30z" fill="rgba(255,255,255,0.08)" stroke="#e57cd8" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M74 95l15 15 31-33" fill="none" stroke="#a3e635" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="96" y="156" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#ffffff" letter-spacing="1.5">PLAGGO</text>
+</svg>
