@@ -199,7 +199,10 @@ class PlaggoStore {
   async hydrateFromCloud() {
     try {
       const ctx = await getCloudSessionContext();
-      if (!ctx?.profile || !ctx?.tenantRow) return false;
+      if (!ctx) return { ok: false };
+      if (!ctx.profile || !ctx.tenantRow) {
+        return { ok: false, error: ctx.error || 'Falta configurar las tablas o permisos en Supabase.' };
+      }
       const records = await loadCloudTenantRecords(ctx.tenantRow.id);
       const cfg = getCountryConfig(ctx.tenantRow.region_code || 'MX');
       const existingIdx = this.state.tenants.findIndex((t) => t.id === ctx.tenantRow.id);
@@ -273,9 +276,9 @@ class PlaggoStore {
       }
       saveStateToIDB(this.state);
       this.notify();
-      return true;
-    } catch {
-      return false;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Error al conectar con Supabase.' };
     }
   }
 

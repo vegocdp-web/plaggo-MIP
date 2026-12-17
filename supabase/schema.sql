@@ -91,6 +91,9 @@ begin
 end;
 $$;
 
+grant execute on function public.current_tenant_id() to authenticated;
+grant execute on function public.bootstrap_tenant(text, text, text, text) to authenticated;
+
 -- 3. Estado operativo por empresa (sincronización en tiempo real Oficina <-> Campo)
 --    Cada módulo guarda su colección en JSONB indexado por empresa y registro
 create table if not exists public.tenant_records (

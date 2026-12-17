@@ -73,11 +73,13 @@ export async function getCloudSessionContext() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session?.user) return null;
 
-  let { data: profile } = await sb
+  let { data: profile, error: profErr } = await sb
     .from('profiles')
     .select('id, tenant_id, role, full_name, email, phone, active')
     .eq('id', session.user.id)
     .maybeSingle();
+
+  if (profErr) return { session, profile: null, tenantRow: null, error: profErr.message };
 
   // Si el usuario confirmó su correo después del registro y aún no tiene empresa, crearla ahora
   if (!profile) {
@@ -88,23 +90,26 @@ export async function getCloudSessionContext() {
       p_full_name: meta.full_name || session.user.email || 'Administrador',
       p_phone: ''
     });
-    if (!boot.error) {
-      const retry = await sb
-        .from('profiles')
-        .select('id, tenant_id, role, full_name, email, phone, active')
-        .eq('id', session.user.id)
-        .maybeSingle();
-      profile = retry.data || null;
-    }
+    if (boot.error) return { session, profile: null, tenantRow: null, error: boot.error.message };
+
+    const retry = await sb
+      .from('profiles')
+      .select('id, tenant_id, role, full_name, email, phone, active')
+      .eq('id', session.user.id)
+      .maybeSingle();
+    if (retry.error) return { session, profile: null, tenantRow: null, error: retry.error.message };
+    profile = retry.data || null;
   }
 
-  if (!profile) return { session, profile: null, tenant: null };
+  if (!profile) return { session, profile: null, tenantRow: null, error: 'No se encontró perfil para este usuario.' };
 
-  const { data: tenantRow } = await sb
+  const { data: tenantRow, error: tenErr } = await sb
     .from('tenants')
     .select('id, name, region_code, company_config')
     .eq('id', profile.tenant_id)
     .maybeSingle();
+
+  if (tenErr || !tenantRow) return { session, profile, tenantRow: null, error: tenErr?.message || 'No se encontró la empresa en Supabase.' };
 
   return { session, profile, tenantRow };
 }

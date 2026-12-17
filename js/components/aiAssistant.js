@@ -630,8 +630,11 @@ function renderAssistant() {
     if (!text || isThinking) return;
     messages.push({ role: 'user', text });
 
-    // 1. Verificar primero acciones rápidas locales (cotizar, WhatsApp técnico activo, consultas en vivo)
+    // 1. Responder al instante (0 ms) acciones rápidas, saludos, bloqueos obvios y guías del software
     const norm = normalize(text);
+    const isGreeting = /^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal)\b/.test(norm) && norm.length < 35;
+    const isObviousOffTopic = OFF_TOPIC_HINTS.some((k) => norm.includes(k)) && !DOMAIN_HINTS.some((k) => norm.includes(k));
+    const isGuideQuestion = SOFTWARE_GUIDES.some((g) => g.keys.reduce((acc, k) => acc + (norm.includes(k) ? 1 : 0), 0) >= 1) && (norm.includes('como ') || norm.includes('donde ') || norm.includes('paso') || norm.includes('software') || norm.includes('pestana'));
     const isActionOrLiveQuery =
       ((norm.includes('avis') || norm.includes('mensaje') || norm.includes('whatsapp') || norm.includes('notific')) && (norm.includes('activo') || norm.includes('camino') || norm.includes('lleg') || norm.includes('tecnico')))
       || ((norm.includes('crea') || norm.includes('llena') || norm.includes('haz') || norm.includes('borrador') || norm.includes('nueva')) && norm.includes('cotiz'))
@@ -639,7 +642,7 @@ function renderAssistant() {
       || ((norm.includes('stock') || norm.includes('bajo') || norm.includes('falta') || norm.includes('quedan')) && (norm.includes('inventari') || norm.includes('producto') || norm.includes('stock')))
       || ((norm.includes('hoy') || norm.includes('agenda') || norm.includes('programad')) && (norm.includes('servicio') || norm.includes('orden') || norm.includes('ot') || norm.includes('tengo')));
 
-    if (isActionOrLiveQuery || store.isOffline()) {
+    if (isGreeting || isObviousOffTopic || isGuideQuestion || isActionOrLiveQuery || store.isOffline()) {
       const reply = generateAssistantReply(text);
       messages.push({ role: 'assistant', text: reply.text, actions: reply.actions || [] });
       renderAssistant();
@@ -647,25 +650,27 @@ function renderAssistant() {
       return;
     }
 
-    // 2. Intentar responder con Gemini (Edge Function segura en Supabase)
+    // 2. Preguntas abiertas de MIP: consultar Gemini (con límite de 12s para nunca quedarse colgado)
     isThinking = true;
     renderAssistant();
     const tenant = store.getActiveTenant();
     const region = store.getRegion();
     const pendingInv = tenant.invoices.filter((i) => i.status !== 'Cobrado' && i.status !== 'Pagado').length;
     const openWOs = tenant.workOrders.filter((w) => w.status !== 'Completada' && w.status !== 'Cancelada').length;
-    const aiRes = await invokePlaggoAi({
+    const aiCall = invokePlaggoAi({
       message: text,
-      history: messages.slice(0, -1).slice(-6).map((m) => ({ role: m.role, text: m.text })),
+      history: messages.slice(0, -1).slice(-4).map((m) => ({ role: m.role, text: m.text })),
       context: {
         role: store.getState().role,
         routeLabel: ROUTE_LABELS[currentContext.activeRoute] || 'Resumen y Agenda',
         companyName: tenant.company.name,
         regionName: region.name,
         stats: `${tenant.clients.length} clientes, ${openWOs} OTs activas, ${pendingInv} facturas pendientes`,
-        inventorySample: tenant.inventory.slice(0, 8).map((i) => `${i.name} (${i.registryCode || 'sin RSCO'}, ${i.stock} ${i.unit})`).join('; ')
+        inventorySample: tenant.inventory.slice(0, 6).map((i) => `${i.name} (${i.registryCode || 'sin RSCO'}, ${i.stock} ${i.unit})`).join('; ')
       }
     });
+    const timeoutCall = new Promise((resolve) => setTimeout(() => resolve({ error: 'timeout' }), 12000));
+    const aiRes = await Promise.race([aiCall, timeoutCall]);
     isThinking = false;
 
     if (aiRes.text) {

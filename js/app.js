@@ -231,9 +231,9 @@ function renderLogin(root) {
       renderLogin(root);
       return;
     }
-    const ok = await store.hydrateFromCloud();
-    if (!ok) {
-      loginError = 'Sesión iniciada pero falta ejecutar supabase/schema.sql en tu proyecto Supabase.';
+    const hyd = await store.hydrateFromCloud();
+    if (!hyd?.ok) {
+      loginError = hyd?.error || 'Sesión iniciada pero falta ejecutar supabase/schema.sql en tu proyecto Supabase.';
       renderLogin(root);
       return;
     }
@@ -268,15 +268,15 @@ function renderLogin(root) {
       renderLogin(root);
       return;
     }
-    const ok = await store.hydrateFromCloud();
-    if (ok) {
+    const hyd = await store.hydrateFromCloud();
+    if (hyd?.ok) {
       loginError = '';
       loginInfo = '';
       activeRoute = 'dashboard';
       showToast('Empresa creada y conectada a Supabase.', 'ok');
       renderApp();
     } else {
-      loginError = 'Usuario creado, pero falta ejecutar supabase/schema.sql en tu Supabase.';
+      loginError = hyd?.error || 'Usuario creado, pero falta ejecutar supabase/schema.sql en tu Supabase.';
       renderLogin(root);
     }
   });
@@ -641,8 +641,8 @@ window.addEventListener('offline', () => {
   renderApp();
 });
 
-store.hydrateFromCloud().then((hydrated) => {
-  if (hydrated) {
+store.hydrateFromCloud().then((hyd) => {
+  if (hyd?.ok) {
     activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
     renderApp();
   }
