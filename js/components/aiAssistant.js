@@ -318,6 +318,40 @@ const DOMAIN_HINTS = [
 
 let isOpen = false;
 let isThinking = false;
+let viewportBound = false;
+
+function syncMobileAssistantViewport() {
+  const widget = document.querySelector('#ai-assistant-root .ai-widget');
+  if (!widget) return;
+  if (!isOpen || window.innerWidth > 680) {
+    widget.style.top = '';
+    widget.style.height = '';
+    widget.style.bottom = '';
+    return;
+  }
+  const vv = window.visualViewport;
+  if (vv) {
+    widget.style.top = `${Math.max(6, Math.round(vv.offsetTop) + 6)}px`;
+    widget.style.height = `${Math.max(240, Math.round(vv.height) - 12)}px`;
+    widget.style.bottom = 'auto';
+  } else {
+    widget.style.top = '8px';
+    widget.style.height = `${Math.max(240, window.innerHeight - 16)}px`;
+    widget.style.bottom = 'auto';
+  }
+  const msgBox = document.getElementById('ai-messages-box');
+  if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+}
+
+function bindMobileViewportListener() {
+  if (viewportBound || typeof window === 'undefined') return;
+  viewportBound = true;
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncMobileAssistantViewport);
+    window.visualViewport.addEventListener('scroll', syncMobileAssistantViewport);
+  }
+  window.addEventListener('resize', syncMobileAssistantViewport);
+}
 let messages = [];
 let currentContext = { activeRoute: 'dashboard', navigate: () => {} };
 
@@ -618,11 +652,19 @@ function renderAssistant() {
 
   const msgBox = host.querySelector('#ai-messages-box');
   if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+  bindMobileViewportListener();
+  syncMobileAssistantViewport();
+
+  host.querySelector('#ai-chat-input')?.addEventListener('focus', () => {
+    syncMobileAssistantViewport();
+    setTimeout(syncMobileAssistantViewport, 120);
+    setTimeout(syncMobileAssistantViewport, 350);
+  });
 
   host.querySelector('#ai-fab-btn')?.addEventListener('click', () => {
     isOpen = !isOpen;
     renderAssistant();
-    if (isOpen) host.querySelector('#ai-chat-input')?.focus();
+    if (isOpen && window.innerWidth > 680) host.querySelector('#ai-chat-input')?.focus();
   });
 
   host.querySelector('#ai-close-btn')?.addEventListener('click', () => {
@@ -656,7 +698,7 @@ function renderAssistant() {
       const reply = generateAssistantReply(text);
       messages.push({ role: 'assistant', text: reply.text, actions: reply.actions || [] });
       renderAssistant();
-      host.querySelector('#ai-chat-input')?.focus();
+      if (window.innerWidth > 680) host.querySelector('#ai-chat-input')?.focus();
       return;
     }
 
@@ -691,7 +733,7 @@ function renderAssistant() {
       messages.push({ role: 'assistant', text: fallback.text, actions: fallback.actions || [] });
     }
     renderAssistant();
-    host.querySelector('#ai-chat-input')?.focus();
+    if (window.innerWidth > 680) host.querySelector('#ai-chat-input')?.focus();
   }
 
   host.querySelector('#ai-chat-form')?.addEventListener('submit', (e) => {
@@ -721,7 +763,7 @@ function renderAssistant() {
 export function toggleAiAssistant() {
   isOpen = !isOpen;
   renderAssistant();
-  if (isOpen) {
+  if (isOpen && window.innerWidth > 680) {
     document.getElementById('ai-chat-input')?.focus();
   }
 }
