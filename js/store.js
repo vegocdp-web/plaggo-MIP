@@ -259,7 +259,8 @@ class PlaggoStore {
         subscriptionEndsAt: ctx.tenantRow.subscription_ends_at || null,
         monthlyPrice: Number(ctx.tenantRow.monthly_price || 0),
         currencyCode: ctx.tenantRow.currency_code || cfg.currencyCode || 'MXN',
-        maxTechnicians: Number(ctx.tenantRow.max_technicians || 10),
+        maxAdmins: Number(ctx.tenantRow.max_admins || 1),
+        maxTechnicians: Number(ctx.tenantRow.max_technicians || 7),
         suspendedReason: ctx.tenantRow.suspended_reason || '',
         company: baseCompany,
         administrators: [{
@@ -643,12 +644,12 @@ class PlaggoStore {
     this.persist();
   }
 
-  // --- Cupo y Gestión de Administradores (2 incluidos) y Técnicos (10 incluidos + cobro adicional) ---
+  // --- Cupo y Gestión de Administradores (1 incluido) y Técnicos (7 incluidos = 8 usuarios) ---
   getAdminQuota() {
     const tenant = this.getActiveTenant();
     const admins = tenant.administrators || [];
     const activeCount = admins.filter((a) => a.status === 'Activo').length;
-    const includedSeats = Number(tenant.license?.baseAdminSeats || 2);
+    const includedSeats = Number(tenant.maxAdmins || tenant.license?.baseAdminSeats || 1);
     return {
       activeCount,
       includedSeats,
@@ -699,7 +700,7 @@ class PlaggoStore {
   getTechQuota() {
     const tenant = this.getActiveTenant();
     const activeCount = tenant.technicians.filter((t) => t.status === 'Activo').length;
-    const includedSeats = Number(tenant.maxTechnicians || tenant.license?.baseTechSeats || 10);
+    const includedSeats = Number(tenant.maxTechnicians || tenant.license?.baseTechSeats || 7);
     const extraSeats = Number(tenant.license?.extraTechSeats || 0);
     const totalSeats = includedSeats + extraSeats;
     const extraSeatPriceUsd = Number(tenant.license?.extraSeatPriceUsd || 19);

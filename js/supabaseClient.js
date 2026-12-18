@@ -153,11 +153,11 @@ export async function getCloudSessionContext() {
 
   let { data: tenantRow, error: tenErr } = await sb
     .from('tenants')
-    .select('id, name, region_code, company_config, plan_status, trial_ends_at, subscription_ends_at, plan_name, monthly_price, currency_code, max_technicians, suspended_reason')
+    .select('id, name, region_code, company_config, plan_status, trial_ends_at, subscription_ends_at, plan_name, monthly_price, currency_code, max_admins, max_technicians, suspended_reason')
     .eq('id', profile.tenant_id)
     .maybeSingle();
 
-  if (tenErr && /subscription_ends_at|plan_name|max_technicians|suspended_reason/i.test(tenErr.message || '')) {
+  if (tenErr && /subscription_ends_at|plan_name|max_admins|max_technicians|suspended_reason/i.test(tenErr.message || '')) {
     const fallbackTen = await sb
       .from('tenants')
       .select('id, name, region_code, company_config, plan_status, trial_ends_at')
@@ -296,6 +296,7 @@ export async function superAdminUpdateTenant({
   clearSubscriptionEnd = false,
   monthlyPrice = null,
   currencyCode = null,
+  maxAdmins = null,
   maxTechnicians = null,
   adminNotes = null,
   suspendedReason = null
@@ -313,7 +314,8 @@ export async function superAdminUpdateTenant({
     p_currency_code: currencyCode,
     p_max_technicians: maxTechnicians,
     p_admin_notes: adminNotes,
-    p_suspended_reason: suspendedReason
+    p_suspended_reason: suspendedReason,
+    p_max_admins: maxAdmins
   });
   if (error) return { error: error.message || 'No se pudo actualizar la empresa.' };
   return { ok: true, data };

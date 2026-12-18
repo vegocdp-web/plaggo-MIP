@@ -83,8 +83,8 @@ export function createSeedState() {
       customLatamLegend: ''
     },
     license: {
-      baseAdminSeats: 2,
-      baseTechSeats: 10,
+      baseAdminSeats: 1,
+      baseTechSeats: 7,
       extraTechSeats: 0,
       extraSeatPriceUsd: 19
     },
@@ -525,8 +525,8 @@ export function createSeedState() {
       customLatamLegend: ''
     },
     license: {
-      baseAdminSeats: 2,
-      baseTechSeats: 10,
+      baseAdminSeats: 1,
+      baseTechSeats: 7,
       extraTechSeats: 0,
       extraSeatPriceUsd: 19
     },

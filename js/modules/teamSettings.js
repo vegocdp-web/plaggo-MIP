@@ -287,7 +287,7 @@ export function renderTeamSettings(container, { navigate }) {
             <div>
               <div class="fw-700">Técnicos activos: ${quota.activeCount} de ${quota.includedSeats} incluidos${quota.extraSeats > 0 ? ` (+${quota.extraSeats} extra contratados)` : ''} &bull; Administradores: ${adminQuota.activeCount} de ${adminQuota.includedSeats}</div>
               <div class="text-xs text-secondary">
-                ${adminQuota.includedSeats} Administradores + ${quota.includedSeats} técnicos activos incluidos en tu plan base. Los usuarios inactivos no consumen cupo.
+                Incluye ${adminQuota.includedSeats} Administrador${adminQuota.includedSeats === 1 ? '' : 'es'} + ${quota.includedSeats} técnico${quota.includedSeats === 1 ? '' : 's'} activo${quota.includedSeats === 1 ? '' : 's'} (${adminQuota.includedSeats + quota.includedSeats} usuarios en total). Los usuarios inactivos no consumen cupo.
               </div>
             </div>
             <div>

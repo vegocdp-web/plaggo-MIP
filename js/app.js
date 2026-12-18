@@ -560,6 +560,9 @@ function renderApp() {
     const priceNum = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 0);
     const priceCur = tenant.currencyCode || platformSettings.default_currency || 'MXN';
     const priceText = priceNum > 0 ? `$${priceNum.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${priceCur}/mes` : '';
+    const maxAdmins = Number(tenant.maxAdmins || tenant.license?.baseAdminSeats || 1);
+    const maxTechs = Number(tenant.maxTechnicians || tenant.license?.baseTechSeats || 7);
+    const totalUsersIncluded = maxAdmins + maxTechs;
 
     let badgeLabel = 'Acceso Temporal Finalizado';
     let heading = `Tu periodo de prueba de ${Number(platformSettings.default_trial_days || 5)} días ha terminado`;
@@ -626,6 +629,9 @@ function renderApp() {
           ${showPaymentBlock && priceText ? `
             <div style="margin-bottom:14px;">
               <span class="badge badge-primary" style="font-size:13px;padding:6px 14px;">Plan Mensual: ${escapeHtml(priceText)}</span>
+              <div class="text-xs text-muted" style="margin-top:6px;">
+                Incluye <strong>${maxAdmins} Administrador${maxAdmins === 1 ? '' : 'es'} + ${maxTechs} Técnico${maxTechs === 1 ? '' : 's'}</strong> (${totalUsersIncluded} usuarios en total)
+              </div>
             </div>
           ` : ''}
 

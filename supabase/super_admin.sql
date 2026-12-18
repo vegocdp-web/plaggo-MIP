@@ -14,10 +14,14 @@ alter table public.tenants
   add column if not exists plan_name text not null default 'Prueba 5 días',
   add column if not exists monthly_price numeric(12,2) not null default 0,
   add column if not exists currency_code text not null default 'MXN',
-  add column if not exists max_technicians integer not null default 10,
+  add column if not exists max_admins integer not null default 1,
+  add column if not exists max_technicians integer not null default 7,
   add column if not exists admin_notes text not null default '',
   add column if not exists last_payment_at timestamptz,
   add column if not exists suspended_reason text not null default '';
+
+alter table public.tenants
+  alter column max_technicians set default 7;
 
 -- 3. Configuración global de la plataforma (una sola fila id = 1)
 create table if not exists public.platform_settings (
@@ -147,6 +151,7 @@ begin
     new.plan_name := old.plan_name;
     new.monthly_price := old.monthly_price;
     new.currency_code := old.currency_code;
+    new.max_admins := old.max_admins;
     new.max_technicians := old.max_technicians;
     new.admin_notes := old.admin_notes;
     new.last_payment_at := old.last_payment_at;
@@ -287,7 +292,7 @@ begin
 
   insert into public.tenants (
     name, region_code, company_config, plan_status, trial_ends_at,
-    plan_name, monthly_price, currency_code, max_technicians
+    plan_name, monthly_price, currency_code, max_admins, max_technicians
   )
   values (
     coalesce(nullif(trim(p_company_name), ''), 'Mi Empresa MIP'),
@@ -302,7 +307,8 @@ begin
     'Prueba ' || greatest(1, v_trial_days) || ' días',
     v_default_price,
     v_default_currency,
-    10
+    1,
+    7
   )
   returning id into v_tenant_id;
 
@@ -387,6 +393,7 @@ begin
         'subscription_ends_at', t.subscription_ends_at,
         'monthly_price', t.monthly_price,
         'currency_code', t.currency_code,
+        'max_admins', coalesce(t.max_admins, 1),
         'max_technicians', t.max_technicians,
         'admin_notes', t.admin_notes,
         'suspended_reason', t.suspended_reason,
@@ -504,7 +511,8 @@ create or replace function public.super_admin_update_tenant(
   p_currency_code text default null,
   p_max_technicians integer default null,
   p_admin_notes text default null,
-  p_suspended_reason text default null
+  p_suspended_reason text default null,
+  p_max_admins integer default null
 )
 returns jsonb
 language plpgsql
@@ -536,6 +544,7 @@ begin
     end,
     monthly_price = coalesce(p_monthly_price, monthly_price),
     currency_code = coalesce(nullif(trim(p_currency_code), ''), currency_code),
+    max_admins = greatest(1, coalesce(p_max_admins, max_admins)),
     max_technicians = greatest(1, coalesce(p_max_technicians, max_technicians)),
     admin_notes = coalesce(p_admin_notes, admin_notes),
     suspended_reason = coalesce(p_suspended_reason, suspended_reason),
@@ -998,7 +1007,7 @@ grant execute on function public.is_tenant_access_allowed(uuid) to authenticated
 grant execute on function public.bootstrap_tenant(text, text, text, text) to authenticated;
 grant execute on function public.get_public_platform_settings() to anon, authenticated;
 grant execute on function public.super_admin_dashboard() to authenticated;
-grant execute on function public.super_admin_update_tenant(uuid, text, text, timestamptz, timestamptz, boolean, numeric, text, integer, text, text) to authenticated;
+grant execute on function public.super_admin_update_tenant(uuid, text, text, timestamptz, timestamptz, boolean, numeric, text, integer, text, text, integer) to authenticated;
 grant execute on function public.super_admin_record_payment(uuid, numeric, text, text, text, integer, text, text) to authenticated;
 grant execute on function public.super_admin_quick_action(uuid, text, integer, text) to authenticated;
 grant execute on function public.super_admin_toggle_user(uuid, boolean) to authenticated;
@@ -1034,6 +1043,13 @@ set plan_status = 'active',
     plan_name = 'Dueño / Vitalicio',
     subscription_ends_at = null
 where id in (select tenant_id from public.profiles where is_super_admin = true);
+
+-- Ajustar cupo estándar (1 admin + 7 técnicos = 8 usuarios) en empresas cliente con el cupo anterior (10)
+update public.tenants
+set max_admins = 1,
+    max_technicians = 7
+where max_technicians = 10
+  and id not in (select tenant_id from public.profiles where is_super_admin = true);
 
 -- Verificación final (te mostrará quién quedó como Súper Admin)
 select

@@ -110,7 +110,8 @@ function buildLocalPreviewData() {
       subscription_ends_at: idx === 0 ? null : new Date(now + 18 * 86400000).toISOString(),
       monthly_price: idx === 0 ? 0 : 499,
       currency_code: 'MXN',
-      max_technicians: 10,
+      max_admins: 1,
+      max_technicians: 7,
       admin_notes: idx === 0 ? 'Cuenta principal de prueba local' : 'Prospecto demo',
       suspended_reason: '',
       last_payment_at: null,
@@ -440,10 +441,14 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Cupo máximo de técnicos</label>
-            <input type="number" min="1" max="500" class="input" name="maxTechnicians" value="${Number(t.max_technicians || 10)}">
+            <label class="form-label">Cupo máx. administradores</label>
+            <input type="number" min="1" max="50" class="input" name="maxAdmins" value="${Number(t.max_admins || 1)}">
           </div>
           <div class="form-group">
+            <label class="form-label">Cupo máx. técnicos</label>
+            <input type="number" min="1" max="500" class="input" name="maxTechnicians" value="${Number(t.max_technicians || 7)}">
+          </div>
+          <div class="form-group full">
             <label class="form-label">País</label>
             <input class="input" value="${escapeHtml(t.region_code || 'MX')}" disabled>
           </div>
@@ -493,7 +498,8 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
           clearSubscriptionEnd: clearSub,
           monthlyPrice: Number(fd.get('monthlyPrice') || 0),
           currencyCode: String(fd.get('currencyCode') || 'MXN'),
-          maxTechnicians: Number(fd.get('maxTechnicians') || 10),
+          maxAdmins: Number(fd.get('maxAdmins') || 1),
+          maxTechnicians: Number(fd.get('maxTechnicians') || 7),
           adminNotes: String(fd.get('adminNotes') || ''),
           suspendedReason: String(fd.get('suspendedReason') || '')
         });
@@ -545,7 +551,7 @@ function openInspectTenantModal(t, payments, myUserId, onDone) {
           <div>
             <span class="badge ${status.badge}">${escapeHtml(status.label)}</span>
             <span class="badge" style="margin-left:6px;">${escapeHtml(t.plan_name || 'Plan')}</span>
-            <span class="badge" style="margin-left:6px;">Cupo: ${Number(t.max_technicians || 10)} técnicos</span>
+            <span class="badge" style="margin-left:6px;">Cupo: ${Number(t.max_admins || 1)} admin + ${Number(t.max_technicians || 7)} técnicos (${Number(t.max_admins || 1) + Number(t.max_technicians || 7)} usuarios)</span>
           </div>
           <div class="text-xs text-muted">
             Alta: ${escapeHtml(formatDate(t.created_at))}
