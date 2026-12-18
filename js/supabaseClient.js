@@ -67,19 +67,59 @@ export async function signOutCloud() {
   await sb.auth.signOut();
 }
 
+export const DEFAULT_PLATFORM_SETTINGS = {
+  allow_public_signups: true,
+  default_trial_days: 5,
+  default_monthly_price: 499,
+  default_currency: 'MXN',
+  support_whatsapp: '522297721891',
+  support_email: 'vegocdp@gmail.com',
+  payment_link_url: '',
+  payment_instructions: '',
+  global_announcement: '',
+  maintenance_mode: false
+};
+
+export async function fetchPublicPlatformSettings() {
+  const sb = getSupabase();
+  if (!sb) return { ...DEFAULT_PLATFORM_SETTINGS };
+  try {
+    const { data, error } = await sb.rpc('get_public_platform_settings');
+    if (error || !data || typeof data !== 'object') {
+      return { ...DEFAULT_PLATFORM_SETTINGS };
+    }
+    return { ...DEFAULT_PLATFORM_SETTINGS, ...data };
+  } catch {
+    return { ...DEFAULT_PLATFORM_SETTINGS };
+  }
+}
+
 export async function getCloudSessionContext() {
   const sb = getSupabase();
   if (!sb) return null;
   const { data: { session } } = await sb.auth.getSession();
   if (!session?.user) return null;
 
+  const platformSettings = await fetchPublicPlatformSettings();
+
   let { data: profile, error: profErr } = await sb
     .from('profiles')
-    .select('id, tenant_id, role, full_name, email, phone, active')
+    .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin')
     .eq('id', session.user.id)
     .maybeSingle();
 
-  if (profErr) return { session, profile: null, tenantRow: null, error: profErr.message };
+  // Compatibilidad si aún no se ejecuta super_admin.sql en Supabase
+  if (profErr && /is_super_admin/i.test(profErr.message || '')) {
+    const fallbackProf = await sb
+      .from('profiles')
+      .select('id, tenant_id, role, full_name, email, phone, active')
+      .eq('id', session.user.id)
+      .maybeSingle();
+    profile = fallbackProf.data ? { ...fallbackProf.data, is_super_admin: false } : null;
+    profErr = fallbackProf.error;
+  }
+
+  if (profErr) return { session, profile: null, tenantRow: null, platformSettings, error: profErr.message };
 
   // Si el usuario confirmó su correo después del registro y aún no tiene empresa, crearla ahora
   if (!profile) {
@@ -90,28 +130,46 @@ export async function getCloudSessionContext() {
       p_full_name: meta.full_name || session.user.email || 'Administrador',
       p_phone: ''
     });
-    if (boot.error) return { session, profile: null, tenantRow: null, error: boot.error.message };
+    if (boot.error) return { session, profile: null, tenantRow: null, platformSettings, error: boot.error.message };
 
-    const retry = await sb
+    let retry = await sb
       .from('profiles')
-      .select('id, tenant_id, role, full_name, email, phone, active')
+      .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin')
       .eq('id', session.user.id)
       .maybeSingle();
-    if (retry.error) return { session, profile: null, tenantRow: null, error: retry.error.message };
+    if (retry.error && /is_super_admin/i.test(retry.error.message || '')) {
+      retry = await sb
+        .from('profiles')
+        .select('id, tenant_id, role, full_name, email, phone, active')
+        .eq('id', session.user.id)
+        .maybeSingle();
+      if (retry.data) retry.data.is_super_admin = false;
+    }
+    if (retry.error) return { session, profile: null, tenantRow: null, platformSettings, error: retry.error.message };
     profile = retry.data || null;
   }
 
-  if (!profile) return { session, profile: null, tenantRow: null, error: 'No se encontró perfil para este usuario.' };
+  if (!profile) return { session, profile: null, tenantRow: null, platformSettings, error: 'No se encontró perfil para este usuario.' };
 
-  const { data: tenantRow, error: tenErr } = await sb
+  let { data: tenantRow, error: tenErr } = await sb
     .from('tenants')
-    .select('id, name, region_code, company_config, plan_status, trial_ends_at')
+    .select('id, name, region_code, company_config, plan_status, trial_ends_at, subscription_ends_at, plan_name, monthly_price, currency_code, max_technicians, suspended_reason')
     .eq('id', profile.tenant_id)
     .maybeSingle();
 
-  if (tenErr || !tenantRow) return { session, profile, tenantRow: null, error: tenErr?.message || 'No se encontró la empresa en Supabase.' };
+  if (tenErr && /subscription_ends_at|plan_name|max_technicians|suspended_reason/i.test(tenErr.message || '')) {
+    const fallbackTen = await sb
+      .from('tenants')
+      .select('id, name, region_code, company_config, plan_status, trial_ends_at')
+      .eq('id', profile.tenant_id)
+      .maybeSingle();
+    tenantRow = fallbackTen.data || null;
+    tenErr = fallbackTen.error;
+  }
 
-  return { session, profile, tenantRow };
+  if (tenErr || !tenantRow) return { session, profile, tenantRow: null, platformSettings, error: tenErr?.message || 'No se encontró la empresa en Supabase.' };
+
+  return { session, profile, tenantRow, platformSettings };
 }
 
 export async function loadCloudTenantRecords(tenantId) {
@@ -219,4 +277,123 @@ export async function sendCloudEmail({ to, subject, text, replyTo = '', fromName
   } catch (err) {
     return { error: err?.message || 'Error de red al enviar correo' };
   }
+}
+
+export async function fetchSuperAdminDashboard() {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_dashboard');
+  if (error) return { error: error.message || 'No se pudo cargar el panel Súper Admin.' };
+  return { ok: true, data };
+}
+
+export async function superAdminUpdateTenant({
+  tenantId,
+  planStatus,
+  planName = null,
+  trialEndsAt = null,
+  subscriptionEndsAt = null,
+  clearSubscriptionEnd = false,
+  monthlyPrice = null,
+  currencyCode = null,
+  maxTechnicians = null,
+  adminNotes = null,
+  suspendedReason = null
+}) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_update_tenant', {
+    p_tenant_id: tenantId,
+    p_plan_status: planStatus,
+    p_plan_name: planName,
+    p_trial_ends_at: trialEndsAt,
+    p_subscription_ends_at: subscriptionEndsAt,
+    p_clear_subscription_end: Boolean(clearSubscriptionEnd),
+    p_monthly_price: monthlyPrice,
+    p_currency_code: currencyCode,
+    p_max_technicians: maxTechnicians,
+    p_admin_notes: adminNotes,
+    p_suspended_reason: suspendedReason
+  });
+  if (error) return { error: error.message || 'No se pudo actualizar la empresa.' };
+  return { ok: true, data };
+}
+
+export async function superAdminRecordPayment({
+  tenantId,
+  amount,
+  currencyCode = 'MXN',
+  paymentMethod = 'Transferencia SPEI',
+  reference = '',
+  daysAdded = 30,
+  notes = '',
+  planName = 'Mensual'
+}) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_record_payment', {
+    p_tenant_id: tenantId,
+    p_amount: Number(amount || 0),
+    p_currency_code: currencyCode || 'MXN',
+    p_payment_method: paymentMethod || 'Transferencia SPEI',
+    p_reference: reference || '',
+    p_days_added: Number(daysAdded ?? 30),
+    p_notes: notes || '',
+    p_plan_name: planName || 'Mensual'
+  });
+  if (error) return { error: error.message || 'No se pudo registrar el pago.' };
+  return { ok: true, data };
+}
+
+export async function superAdminQuickAction({ tenantId, action, days = 30, reason = '' }) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_quick_action', {
+    p_tenant_id: tenantId,
+    p_action: action,
+    p_days: Number(days || 30),
+    p_reason: reason || ''
+  });
+  if (error) return { error: error.message || 'No se pudo aplicar la acción.' };
+  return { ok: true, data };
+}
+
+export async function superAdminToggleUser(profileId, active) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_toggle_user', {
+    p_profile_id: profileId,
+    p_active: Boolean(active)
+  });
+  if (error) return { error: error.message || 'No se pudo actualizar el usuario.' };
+  return { ok: true, data };
+}
+
+export async function superAdminDeleteTenant(tenantId) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_delete_tenant', {
+    p_tenant_id: tenantId
+  });
+  if (error) return { error: error.message || 'No se pudo eliminar la empresa.' };
+  return { ok: true, data };
+}
+
+export async function superAdminUpdateSettings(settings) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_update_settings', {
+    p_allow_public_signups: Boolean(settings.allow_public_signups),
+    p_default_trial_days: Number(settings.default_trial_days || 5),
+    p_default_monthly_price: Number(settings.default_monthly_price || 0),
+    p_default_currency: settings.default_currency || 'MXN',
+    p_support_whatsapp: settings.support_whatsapp || '',
+    p_support_email: settings.support_email || '',
+    p_payment_link_url: settings.payment_link_url || '',
+    p_payment_instructions: settings.payment_instructions || '',
+    p_global_announcement: settings.global_announcement || '',
+    p_maintenance_mode: Boolean(settings.maintenance_mode)
+  });
+  if (error) return { error: error.message || 'No se pudo guardar la configuración global.' };
+  return { ok: true, data };
 }

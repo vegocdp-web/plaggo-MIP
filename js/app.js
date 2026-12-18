@@ -10,13 +10,14 @@ import { renderDashboard } from './modules/dashboard.js';
 import { renderFieldReport } from './modules/fieldReport.js';
 import { renderInventory } from './modules/inventory.js';
 import { renderQuotes } from './modules/quotes.js';
+import { renderSuperAdmin } from './modules/superAdmin.js';
 import { renderTeamSettings } from './modules/teamSettings.js';
 import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
 import { signInCloud, signUpCloud } from './supabaseClient.js';
-import { decodeVerifyPayload, escapeHtml } from './utils.js';
+import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
   { id: 'dashboard', label: 'Resumen y Agenda', icon: 'layout-dashboard', section: 'Operación' },
@@ -40,10 +41,13 @@ let activeRoute = 'dashboard';
 let routeParams = {};
 let mobileSidebarOpen = false;
 let searchQuery = '';
+let dismissedAnnouncementText = '';
 
 function navigate(route, params = {}) {
   const state = store.getState();
-  activeRoute = state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(route) ? 'workOrders' : route;
+  let target = route;
+  if (target === 'superAdmin' && !store.isSuperAdmin()) target = 'dashboard';
+  activeRoute = state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(target) ? 'workOrders' : target;
   routeParams = params || {};
   mobileSidebarOpen = false;
   searchQuery = '';
@@ -104,6 +108,7 @@ function renderActiveModule(container) {
     case 'auditFolder': renderAuditFolder(container, ctx); break;
     case 'teamSettings': renderTeamSettings(container, ctx); break;
     case 'customization': renderCustomization(container, ctx); break;
+    case 'superAdmin': renderSuperAdmin(container, ctx); break;
     default: renderDashboard(container, ctx);
   }
 }
@@ -114,6 +119,11 @@ let loginInfo = '';
 
 function renderLogin(root) {
   const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const platformSettings = store.getPlatformSettings();
+  const signupsAllowed = platformSettings.allow_public_signups !== false;
+  const trialDays = Number(platformSettings.default_trial_days || 5);
+  const supportWa = String(platformSettings.support_whatsapp || '522297721891').replace(/\D/g, '') || '522297721891';
+
   if (!isLocalDev && (loginTab === 'admin' || loginTab === 'technician')) {
     loginTab = 'cloud';
   }
@@ -126,6 +136,12 @@ function renderLogin(root) {
           <div class="brand-slogan brand-slogan-lg">El cerebro digital de tu empresa MIP.</div>
           <div class="text-xs text-muted" style="margin-top:4px;">Control de Plagas Profesional · LATAM</div>
         </div>
+
+        ${platformSettings.maintenance_mode ? `
+          <div class="alert alert-warn" style="margin-bottom:12px;">
+            <span class="text-xs"><strong>Mantenimiento programado:</strong> Solo acceso de Súper Administrador habilitado en este momento.</span>
+          </div>
+        ` : ''}
 
         <div class="tabs login-tabs" style="margin-bottom:16px;">
           <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Iniciar Sesión</button>
@@ -151,8 +167,11 @@ function renderLogin(root) {
             </div>
             <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-login-btn" style="margin-top:8px;">Iniciar Sesión en la Nube</button>
           </form>
-        ` : loginTab === 'cloudSignup' ? `
+        ` : loginTab === 'cloudSignup' ? (signupsAllowed ? `
           <form id="signup-cloud-form">
+            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
+              <span class="text-xs">Incluye <strong>${trialDays} día${trialDays === 1 ? '' : 's'} de prueba gratuita</strong> con acceso completo.</span>
+            </div>
             <div class="form-group">
               <label class="form-label">Nombre de tu Empresa *</label>
               <input class="input" name="companyName" required placeholder="Ej. Control Sanitario del Norte">
@@ -179,7 +198,15 @@ function renderLogin(root) {
             </div>
             <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-signup-btn" style="margin-top:8px;">Crear Empresa y Entrar</button>
           </form>
-        ` : loginTab === 'admin' ? `
+        ` : `
+          <div style="text-align:center;padding:12px 4px;">
+            <span class="badge badge-warn" style="margin-bottom:10px;">Registro por Invitación</span>
+            <p class="text-sm text-secondary" style="margin-bottom:14px;">
+              El registro abierto de nuevas empresas está temporalmente pausado. Contáctanos por WhatsApp para habilitar tu cuenta en <strong>Plaggo MIP</strong>.
+            </p>
+            <a class="btn btn-whatsapp btn-block" href="https://wa.me/${supportWa}?text=${encodeURIComponent('Hola, me interesa probar Plaggo MIP para mi empresa.')}" target="_blank" rel="noopener">Solicitar Acceso por WhatsApp</a>
+          </div>
+        `) : loginTab === 'admin' ? `
           <form id="login-admin-form">
             <div class="form-group">
               <label class="form-label">Correo electrónico (Demo local)</label>
@@ -411,25 +438,92 @@ function renderApp() {
   applyBrandingTheme(tenant.company);
 
   const trial = store.getTrialStatus();
+  const platformSettings = store.getPlatformSettings();
+
   if (trial.isExpired) {
+    const supportWa = String(platformSettings.support_whatsapp || '522297721891').replace(/\D/g, '') || '522297721891';
+    const supportEmail = platformSettings.support_email || 'vegocdp@gmail.com';
+    const payUrl = String(platformSettings.payment_link_url || '').trim();
+    const payInstructions = String(platformSettings.payment_instructions || '').trim();
+    const companyName = tenant.company?.name || 'tu empresa';
+    const priceNum = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 0);
+    const priceCur = tenant.currencyCode || platformSettings.default_currency || 'MXN';
+    const priceText = priceNum > 0 ? `$${priceNum.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${priceCur}/mes` : '';
+
+    let badgeLabel = 'Acceso Temporal Finalizado';
+    let heading = `Tu periodo de prueba de ${Number(platformSettings.default_trial_days || 5)} días ha terminado`;
+    let desc = `La cuenta de prueba para <strong>${escapeHtml(companyName)}</strong> cumplió su vigencia. Activa tu mensualidad en <strong>Plaggo MIP</strong> para conservar toda tu información y seguir operando.`;
+    let waMsg = `Hola, terminé mi prueba en Plaggo MIP (${companyName}) y quiero activar mi suscripción mensual.`;
+    let showPaymentBlock = true;
+
+    if (trial.blockReason === 'maintenance') {
+      badgeLabel = 'Mantenimiento Programado';
+      heading = 'Estamos mejorando Plaggo MIP';
+      desc = 'La plataforma se encuentra en mantenimiento breve. Tus datos están 100% seguros; intenta nuevamente en unos minutos.';
+      waMsg = `Hola, veo la pantalla de mantenimiento en Plaggo MIP (${companyName}).`;
+      showPaymentBlock = false;
+    } else if (trial.blockReason === 'user_inactive') {
+      badgeLabel = 'Usuario Desactivado';
+      heading = 'Tu acceso individual está pausado';
+      desc = escapeHtml(trial.suspendedReason || 'Tu usuario fue desactivado por el administrador de Plaggo MIP.');
+      waMsg = `Hola, mi usuario en Plaggo MIP (${companyName}) aparece desactivado.`;
+      showPaymentBlock = false;
+    } else if (trial.blockReason === 'suspended') {
+      badgeLabel = 'Cuenta Suspendida';
+      heading = 'El acceso de tu empresa está pausado';
+      desc = trial.suspendedReason
+        ? `${escapeHtml(trial.suspendedReason)}<br><br>Toda tu información sigue resguardada. Realiza tu pago o contáctanos para reactivar de inmediato.`
+        : `El acceso para <strong>${escapeHtml(companyName)}</strong> fue suspendido temporalmente. Contáctanos para reactivar tu licencia.`;
+      waMsg = `Hola, mi cuenta de Plaggo MIP (${companyName}) aparece suspendida y quiero reactivarla.`;
+    } else if (trial.blockReason === 'subscription_expired') {
+      badgeLabel = 'Mensualidad Vencida';
+      heading = 'Tu suscripción mensual ha vencido';
+      desc = `La mensualidad de <strong>${escapeHtml(companyName)}</strong> venció${trial.subscriptionEndsAt ? ` el <strong>${escapeHtml(formatDate(trial.subscriptionEndsAt))}</strong>` : ''}. Renueva tu suscripción para recuperar el acceso completo a tus clientes, órdenes y certificados.`;
+      waMsg = `Hola, venció mi mensualidad en Plaggo MIP (${companyName}) y quiero renovar mi acceso.`;
+    }
+
     root.innerHTML = `
       <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
-        <div class="card view-enter" style="width:100%;max-width:460px;padding:28px;text-align:center;">
+        <div class="card view-enter" style="width:100%;max-width:500px;padding:28px;text-align:center;">
           <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo" style="margin:0 auto 10px;">
-          <div class="brand-slogan brand-slogan-lg" style="margin-bottom:16px;">El cerebro digital de tu empresa MIP.</div>
-          <span class="badge badge-danger" style="margin-bottom:12px;">Acceso Temporal Finalizado</span>
-          <h2 style="margin:6px 0 8px;">Tu periodo de prueba de 5 días ha terminado</h2>
-          <p class="text-sm text-secondary" style="margin-bottom:18px;">
-            La cuenta de prueba para <strong>${escapeHtml(tenant.company?.name || 'tu empresa')}</strong> cumplió su vigencia. Contacta al equipo de <strong>Plaggo MIP</strong> para activar tu licencia y conservar toda tu información.
-          </p>
+          <div class="brand-slogan brand-slogan-lg" style="margin-bottom:14px;">El cerebro digital de tu empresa MIP.</div>
+          <span class="badge ${trial.blockReason === 'maintenance' ? 'badge-warn' : 'badge-danger'}" style="margin-bottom:12px;">${escapeHtml(badgeLabel)}</span>
+          <h2 style="margin:6px 0 8px;">${escapeHtml(heading)}</h2>
+          <p class="text-sm text-secondary" style="margin-bottom:14px;">${desc}</p>
+
+          ${showPaymentBlock && priceText ? `
+            <div style="margin-bottom:14px;">
+              <span class="badge badge-primary" style="font-size:13px;padding:6px 14px;">Plan Mensual: ${escapeHtml(priceText)}</span>
+            </div>
+          ` : ''}
+
+          ${showPaymentBlock && payInstructions ? `
+            <div class="card" style="text-align:left;padding:12px 14px;margin-bottom:14px;background:var(--surface-alt);border-color:var(--border);">
+              <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:4px;">Datos para Transferencia / Pago:</div>
+              <div class="text-xs" style="white-space:pre-line;line-height:1.5;">${escapeHtml(payInstructions)}</div>
+            </div>
+          ` : ''}
+
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
-            <a class="btn btn-whatsapp" href="https://wa.me/522297721891?text=${encodeURIComponent(`Hola, terminé mi prueba de 5 días en Plaggo MIP (${tenant.company?.name || ''}) y quiero activar mi licencia.`)}" target="_blank" rel="noopener">Activar por WhatsApp</a>
-            <a class="btn btn-primary" href="mailto:vegocdp@gmail.com?subject=${encodeURIComponent('Activar licencia Plaggo MIP')}">Solicitar Activación</a>
+            ${showPaymentBlock && payUrl ? `<a class="btn btn-ok" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener">${icon('credit-card', 15)} Pagar Suscripción Online</a>` : ''}
+            <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} ${showPaymentBlock ? 'Enviar Comprobante / WhatsApp' : 'Contactar Soporte'}</a>
+            ${supportEmail ? `<a class="btn btn-primary" href="mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(`Activar licencia Plaggo MIP — ${companyName}`)}">Correo</a>` : ''}
           </div>
-          <button type="button" class="btn btn-sm" id="trial-logout-btn">Cerrar sesión</button>
+
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="trial-recheck-btn">${icon('refresh-cw', 13)} Ya pagué · Verificar acceso</button>
+            <button type="button" class="btn btn-sm" id="trial-logout-btn">Cerrar sesión</button>
+          </div>
         </div>
       </div>
     `;
+    root.querySelector('#trial-recheck-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      await store.hydrateFromCloud();
+      renderApp();
+    });
     root.querySelector('#trial-logout-btn')?.addEventListener('click', () => {
       store.logout();
       renderApp();
@@ -443,9 +537,12 @@ function renderApp() {
   }
 
   const isTech = state.role === 'technician';
+  const isSuperAdmin = store.isSuperAdmin();
   const offline = store.isOffline();
   const pendingSync = tenant.syncQueue.length;
   const sections = ['Operación', 'Campo', 'Control'];
+  const activeAnnouncement = String(platformSettings.global_announcement || '').trim();
+  const showAnnouncement = Boolean(activeAnnouncement && activeAnnouncement !== dismissedAnnouncementText);
 
   root.innerHTML = `
     <div class="app-shell ${isTech ? 'tech-mode' : ''}">
@@ -459,6 +556,7 @@ function renderApp() {
             <button type="button" class="rail-btn ${activeRoute === 'clients' ? 'active' : ''}" data-route="clients" title="Clientes">${icon('users', 18)}</button>
             <button type="button" class="rail-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport" title="Reporte en Campo">${icon('smartphone', 18)}</button>
             <button type="button" class="rail-btn ${activeRoute === 'teamSettings' ? 'active' : ''}" data-route="teamSettings" title="Empresa, País y Técnicos">${icon('settings', 18)}</button>
+            ${isSuperAdmin ? `<button type="button" class="rail-btn ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" title="Control Maestro · Súper Admin" style="color:var(--primary);">${icon('crown', 18)}</button>` : ''}
           </div>
           <div class="rail-group">
             <button type="button" class="rail-btn" id="reset-demo-btn" title="Restaurar datos de prueba">${icon('refresh-cw', 17)}</button>
@@ -486,6 +584,14 @@ function renderApp() {
           </div>
 
           <nav class="sidebar-nav" aria-label="Módulos principales">
+            ${isSuperAdmin ? `
+              <div class="nav-section-label">Control Maestro</div>
+              <button type="button" class="nav-item ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" style="${activeRoute !== 'superAdmin' ? 'background:var(--primary-soft);color:var(--primary);font-weight:700;' : ''}">
+                ${icon('crown', 16)}
+                <span>Súper Admin</span>
+                <span class="nav-count" style="background:var(--primary);color:#fff;">PRO</span>
+              </button>
+            ` : ''}
             ${sections.map((sec) => `
               <div class="nav-section-label">${sec}</div>
               ${ADMIN_NAV.filter((item) => item.section === sec).map((item) => `
@@ -527,7 +633,9 @@ function renderApp() {
           </div>
 
           <div class="topbar-right">
-            ${trial.isTrial ? `<span class="badge badge-warn" title="Cuenta temporal de prueba (5 días)">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
+            ${isSuperAdmin ? `<button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>` : ''}
+            ${trial.isTrial ? `<span class="badge badge-warn" title="Cuenta temporal de prueba">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
+            ${trial.isSubscription && trial.isExpiringSoon ? `<span class="badge badge-warn" title="Tu suscripción mensual vence pronto">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Abrir Asistente Plaggo MIP">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
               <span>Asistente MIP</span>
@@ -538,11 +646,21 @@ function renderApp() {
             </button>
 
             <div style="display:flex;align-items:center;gap:8px;">
-              <span class="badge badge-primary">${escapeHtml(state.session.name)} (${isTech ? 'Técnico' : 'Admin'})</span>
+              <span class="badge badge-primary">${escapeHtml(state.session.name)} (${state.session.isSuperAdmin ? 'Súper Admin' : (isTech ? 'Técnico' : 'Admin')})</span>
               <button type="button" class="btn btn-sm" id="logout-btn" title="Cerrar sesión">Salir</button>
             </div>
           </div>
         </header>
+
+        ${showAnnouncement ? `
+          <div class="sa-global-banner">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              ${icon('megaphone', 15)}
+              <span>${escapeHtml(activeAnnouncement)}</span>
+            </div>
+            <button type="button" class="btn btn-sm" id="dismiss-announcement-btn" aria-label="Ocultar aviso" style="min-height:24px;padding:2px 8px;">${icon('x', 13)}</button>
+          </div>
+        ` : ''}
 
         <main class="content-wrap" id="module-container"></main>
       </div>
@@ -604,6 +722,10 @@ function renderApp() {
   root.querySelector('#open-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = true; renderApp(); });
   root.querySelector('#close-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
   root.querySelector('#sidebar-backdrop')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
+  root.querySelector('#dismiss-announcement-btn')?.addEventListener('click', () => {
+    dismissedAnnouncementText = activeAnnouncement;
+    renderApp();
+  });
 
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
   root.querySelector('#logout-btn')?.addEventListener('click', () => {
@@ -677,6 +799,10 @@ window.addEventListener('online', () => {
 window.addEventListener('offline', () => {
   showToast('Sin conexión. Trabajando en modo local.', 'warn');
   renderApp();
+});
+
+store.loadPlatformSettings().then(() => {
+  if (!store.getState().session) renderApp();
 });
 
 store.hydrateFromCloud().then((hyd) => {

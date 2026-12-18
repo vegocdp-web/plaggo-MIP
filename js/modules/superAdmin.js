@@ -1,0 +1,1370 @@
+import { closeModal, openModal, showToast } from '../components/modal.js';
+import { icon } from '../icons.js';
+import { store } from '../store.js';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  fetchSuperAdminDashboard,
+  sendCloudEmail,
+  superAdminDeleteTenant,
+  superAdminQuickAction,
+  superAdminRecordPayment,
+  superAdminToggleUser,
+  superAdminUpdateSettings,
+  superAdminUpdateTenant
+} from '../supabaseClient.js';
+import { buildWhatsAppUrl, escapeHtml, formatDate, formatDateTime } from '../utils.js';
+
+let activeTab = 'tenants';
+let tenantFilter = 'all';
+let searchTerm = '';
+let userSearch = '';
+let paymentSearch = '';
+let dashboardCache = null;
+let loadingState = false;
+let loadError = '';
+
+const CURRENCIES = ['MXN', 'USD', 'COP', 'CLP', 'PEN', 'ARS', 'GTQ', 'CRC', 'DOP', 'EUR'];
+const PAYMENT_METHODS = ['Transferencia SPEI', 'Mercado Pago', 'Stripe / Tarjeta', 'Link de pago', 'Depósito / Efectivo', 'Otro'];
+
+function fmtAmount(amount, currency = 'MXN') {
+  const num = Number(amount || 0);
+  try {
+    return `${new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)} ${currency}`;
+  } catch {
+    return `$${num.toFixed(2)} ${currency}`;
+  }
+}
+
+function toDateInputValue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function dateInputToEndOfDayISO(dateStr) {
+  if (!dateStr) return null;
+  return new Date(`${dateStr}T23:59:59`).toISOString();
+}
+
+function getTenantComputedStatus(t) {
+  const now = Date.now();
+  if (t.plan_status === 'suspended') {
+    return { key: 'suspended', label: 'Suspendida', badge: 'badge-danger', isBlocked: true, expiresAt: null, daysLeft: 0 };
+  }
+  if (t.plan_status === 'trial') {
+    const exp = t.trial_ends_at ? new Date(t.trial_ends_at).getTime() : 0;
+    const msLeft = exp - now;
+    const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+    if (msLeft <= 0) {
+      return { key: 'expired', label: 'Prueba Vencida', badge: 'badge-danger', isBlocked: true, expiresAt: t.trial_ends_at, daysLeft: 0 };
+    }
+    if (daysLeft <= 2) {
+      return { key: 'expiring', label: `Prueba (${daysLeft}d)`, badge: 'badge-warn', isBlocked: false, expiresAt: t.trial_ends_at, daysLeft };
+    }
+    return { key: 'trial', label: `Prueba (${daysLeft}d)`, badge: 'badge-info', isBlocked: false, expiresAt: t.trial_ends_at, daysLeft };
+  }
+  // plan_status === 'active'
+  if (!t.subscription_ends_at) {
+    return { key: 'lifetime', label: 'Vitalicia', badge: 'badge-primary', isBlocked: false, expiresAt: null, daysLeft: null };
+  }
+  const exp = new Date(t.subscription_ends_at).getTime();
+  const msLeft = exp - now;
+  const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+  if (msLeft <= 0) {
+    return { key: 'expired', label: 'Mensualidad Vencida', badge: 'badge-danger', isBlocked: true, expiresAt: t.subscription_ends_at, daysLeft: 0 };
+  }
+  if (daysLeft <= 5) {
+    return { key: 'expiring', label: `Por vencer (${daysLeft}d)`, badge: 'badge-warn', isBlocked: false, expiresAt: t.subscription_ends_at, daysLeft };
+  }
+  return { key: 'active', label: `Activa (${daysLeft}d)`, badge: 'badge-ok', isBlocked: false, expiresAt: t.subscription_ends_at, daysLeft };
+}
+
+function getPrimaryContact(t) {
+  const admin = (t.profiles || []).find((p) => p.role === 'admin') || (t.profiles || [])[0] || {};
+  return {
+    name: admin.full_name || 'Sin titular',
+    email: admin.email || t.company_email || '',
+    phone: admin.phone || t.company_phone || ''
+  };
+}
+
+function buildLocalPreviewData() {
+  const state = store.getState();
+  const now = Date.now();
+  return {
+    isLocalPreview: true,
+    settings: { ...DEFAULT_PLATFORM_SETTINGS, ...store.getPlatformSettings() },
+    tenants: (state.tenants || []).map((t, idx) => ({
+      id: t.id,
+      name: t.company?.name || t.name || 'Empresa Demo',
+      region_code: t.company?.countryCode || 'MX',
+      plan_status: idx === 0 ? 'active' : 'trial',
+      plan_name: idx === 0 ? 'Dueño / Vitalicio' : 'Prueba 5 días',
+      trial_ends_at: new Date(now + 4 * 86400000).toISOString(),
+      subscription_ends_at: idx === 0 ? null : new Date(now + 18 * 86400000).toISOString(),
+      monthly_price: idx === 0 ? 0 : 499,
+      currency_code: 'MXN',
+      max_technicians: 10,
+      admin_notes: idx === 0 ? 'Cuenta principal de prueba local' : 'Prospecto demo',
+      suspended_reason: '',
+      last_payment_at: null,
+      created_at: new Date(now - (idx + 1) * 86400000 * 3).toISOString(),
+      company_email: t.company?.email || '',
+      company_phone: t.company?.phone || '',
+      profiles: (t.administrators || []).map((a, aIdx) => ({
+        id: a.id,
+        full_name: a.name,
+        email: a.email,
+        phone: t.company?.phone || '',
+        role: 'admin',
+        active: a.status === 'Activo',
+        is_super_admin: idx === 0 && aIdx === 0,
+        created_at: new Date(now - 86400000 * 5).toISOString()
+      })),
+      stats: {
+        clients: (t.clients || []).length,
+        quotes: (t.quotes || []).length,
+        workOrders: (t.workOrders || []).length,
+        certificates: (t.certificates || []).length,
+        invoices: (t.invoices || []).length,
+        totalRecords: (t.clients || []).length + (t.workOrders || []).length + (t.certificates || []).length
+      },
+      total_paid: 0,
+      payments_count: 0
+    })),
+    payments: []
+  };
+}
+
+function downloadCsv(filename, headers, rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openPaymentModal(tenant, tenantsList, settings, onDone) {
+  const defaultPrice = Number(tenant?.monthly_price || settings?.default_monthly_price || 499);
+  const defaultCurrency = tenant?.currency_code || settings?.default_currency || 'MXN';
+
+  openModal({
+    title: tenant ? `Registrar Pago y Renovar — ${tenant.name}` : 'Registrar Pago de Suscripción',
+    size: 'md',
+    bodyHtml: `
+      <form id="sa-payment-form">
+        ${!tenant ? `
+          <div class="form-group">
+            <label class="form-label">Empresa *</label>
+            <select class="select" name="tenantId" required>
+              ${tenantsList.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(getPrimaryContact(t).email || t.region_code)})</option>`).join('')}
+            </select>
+          </div>
+        ` : `<input type="hidden" name="tenantId" value="${escapeHtml(tenant.id)}">`}
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Monto recibido *</label>
+            <input type="number" step="0.01" min="0" class="input" name="amount" required value="${defaultPrice}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Moneda</label>
+            <select class="select" name="currencyCode">
+              ${CURRENCIES.map((c) => `<option value="${c}" ${c === defaultCurrency ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Periodo a activar *</label>
+            <select class="select" name="daysAdded" id="sa-pay-days">
+              <option value="30" selected>+30 días (Mensual)</option>
+              <option value="60">+60 días (Bimestral)</option>
+              <option value="90">+90 días (Trimestral)</option>
+              <option value="180">+180 días (Semestral)</option>
+              <option value="365">+365 días (Anual)</option>
+              <option value="0">Sin vencimiento (Vitalicio)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nombre del Plan</label>
+            <input class="input" name="planName" id="sa-pay-plan" value="Mensual">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Método de pago</label>
+            <select class="select" name="paymentMethod">
+              ${PAYMENT_METHODS.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Folio / Referencia</label>
+            <input class="input mono" name="reference" placeholder="Ej. SPEI-849201">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas internas</label>
+          <textarea class="textarea" name="notes" rows="2" placeholder="Comprobante recibido por WhatsApp, factura enviada, etc."></textarea>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-ok" id="sa-save-payment-btn">${icon('check', 15)} Guardar Pago y Activar</button>
+    `,
+    onMount(modalEl) {
+      const daysSel = modalEl.querySelector('#sa-pay-days');
+      const planInp = modalEl.querySelector('#sa-pay-plan');
+      daysSel?.addEventListener('change', () => {
+        const d = Number(daysSel.value);
+        if (d === 30) planInp.value = 'Mensual';
+        else if (d === 60) planInp.value = 'Bimestral';
+        else if (d === 90) planInp.value = 'Trimestral';
+        else if (d === 180) planInp.value = 'Semestral';
+        else if (d === 365) planInp.value = 'Anual';
+        else if (d === 0) planInp.value = 'Vitalicio / Indefinido';
+      });
+
+      modalEl.querySelector('#sa-save-payment-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#sa-payment-form');
+        if (!form.reportValidity()) return;
+        if (dashboardCache?.isLocalPreview) {
+          showToast('Modo vista previa local: inicia sesión en plaggo.app para guardar pagos reales.', 'warn');
+          return;
+        }
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Guardando...';
+        const fd = new FormData(form);
+        const res = await superAdminRecordPayment({
+          tenantId: String(fd.get('tenantId')),
+          amount: Number(fd.get('amount') || 0),
+          currencyCode: String(fd.get('currencyCode') || 'MXN'),
+          paymentMethod: String(fd.get('paymentMethod') || 'Transferencia SPEI'),
+          reference: String(fd.get('reference') || ''),
+          daysAdded: Number(fd.get('daysAdded') ?? 30),
+          notes: String(fd.get('notes') || ''),
+          planName: String(fd.get('planName') || 'Mensual')
+        });
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.innerHTML = `${icon('check', 15)} Guardar Pago y Activar`;
+          showToast(res.error || 'No se pudo registrar el pago.', 'danger');
+          return;
+        }
+        closeModal();
+        showToast('Pago registrado y suscripción activada.', 'ok');
+        onDone();
+      });
+    }
+  });
+}
+
+function openEditTenantModal(t, isOwnTenant, onDone) {
+  const isLifetime = t.plan_status === 'active' && !t.subscription_ends_at;
+  openModal({
+    title: `Editar Suscripción — ${t.name}`,
+    size: 'md',
+    bodyHtml: `
+      <form id="sa-edit-tenant-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Estado del Acceso *</label>
+            <select class="select" name="planStatus" id="sa-edit-status">
+              <option value="trial" ${t.plan_status === 'trial' ? 'selected' : ''}>Prueba Temporal (trial)</option>
+              <option value="active" ${t.plan_status === 'active' ? 'selected' : ''}>Activa / Suscripción (active)</option>
+              <option value="suspended" ${t.plan_status === 'suspended' ? 'selected' : ''} ${isOwnTenant ? 'disabled' : ''}>Suspendida / Bloqueada (suspended)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nombre del Plan</label>
+            <input class="input" name="planName" value="${escapeHtml(t.plan_name || '')}" placeholder="Ej. Mensual Pro">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Fin de Prueba (si es trial)</label>
+            <input type="date" class="input" name="trialEndsAt" value="${escapeHtml(toDateInputValue(t.trial_ends_at))}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Vencimiento de Mensualidad</label>
+            <input type="date" class="input" name="subscriptionEndsAt" id="sa-edit-sub-date" value="${escapeHtml(toDateInputValue(t.subscription_ends_at))}" ${isLifetime ? 'disabled' : ''}>
+          </div>
+          <div class="form-group full" style="margin-top:-4px;">
+            <label class="checkbox-chip" style="width:fit-content;">
+              <input type="checkbox" name="isLifetime" id="sa-edit-lifetime" ${isLifetime ? 'checked' : ''}>
+              <span>Acceso indefinido / Vitalicio (sin fecha de vencimiento)</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Mensualidad acordada</label>
+            <input type="number" step="0.01" min="0" class="input" name="monthlyPrice" value="${Number(t.monthly_price || 0)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Moneda</label>
+            <select class="select" name="currencyCode">
+              ${CURRENCIES.map((c) => `<option value="${c}" ${c === (t.currency_code || 'MXN') ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Cupo máximo de técnicos</label>
+            <input type="number" min="1" max="500" class="input" name="maxTechnicians" value="${Number(t.max_technicians || 10)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">País</label>
+            <input class="input" value="${escapeHtml(t.region_code || 'MX')}" disabled>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Motivo de suspensión (visible al cliente solo si está suspendida)</label>
+          <input class="input" name="suspendedReason" value="${escapeHtml(t.suspended_reason || '')}" placeholder="Ej. Mensualidad pendiente de pago">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas privadas del Súper Admin (el cliente nunca ve esto)</label>
+          <textarea class="textarea" name="adminNotes" rows="3" placeholder="Acuerdos, día de corte, teléfono alternativo, seguimiento...">${escapeHtml(t.admin_notes || '')}</textarea>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="sa-save-tenant-btn">${icon('check', 15)} Guardar Cambios</button>
+    `,
+    onMount(modalEl) {
+      const lifeChk = modalEl.querySelector('#sa-edit-lifetime');
+      const subInp = modalEl.querySelector('#sa-edit-sub-date');
+      lifeChk?.addEventListener('change', () => {
+        if (subInp) subInp.disabled = lifeChk.checked;
+      });
+
+      modalEl.querySelector('#sa-save-tenant-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#sa-edit-tenant-form');
+        if (!form.reportValidity()) return;
+        if (dashboardCache?.isLocalPreview) {
+          showToast('Modo vista previa local: aplica cambios desde plaggo.app.', 'warn');
+          return;
+        }
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Guardando...';
+        const fd = new FormData(form);
+        const clearSub = Boolean(lifeChk?.checked);
+        const subDateStr = String(fd.get('subscriptionEndsAt') || '').trim();
+        const trialDateStr = String(fd.get('trialEndsAt') || '').trim();
+
+        const res = await superAdminUpdateTenant({
+          tenantId: t.id,
+          planStatus: String(fd.get('planStatus')),
+          planName: String(fd.get('planName') || ''),
+          trialEndsAt: trialDateStr ? dateInputToEndOfDayISO(trialDateStr) : null,
+          subscriptionEndsAt: !clearSub && subDateStr ? dateInputToEndOfDayISO(subDateStr) : null,
+          clearSubscriptionEnd: clearSub,
+          monthlyPrice: Number(fd.get('monthlyPrice') || 0),
+          currencyCode: String(fd.get('currencyCode') || 'MXN'),
+          maxTechnicians: Number(fd.get('maxTechnicians') || 10),
+          adminNotes: String(fd.get('adminNotes') || ''),
+          suspendedReason: String(fd.get('suspendedReason') || '')
+        });
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.innerHTML = `${icon('check', 15)} Guardar Cambios`;
+          showToast(res.error || 'No se pudo actualizar la empresa.', 'danger');
+          return;
+        }
+        closeModal();
+        showToast(`Suscripción de ${t.name} actualizada.`, 'ok');
+        onDone();
+      });
+    }
+  });
+}
+
+function openInspectTenantModal(t, payments, myUserId, onDone) {
+  const status = getTenantComputedStatus(t);
+  const tenantPayments = (payments || []).filter((p) => p.tenant_id === t.id);
+  const profiles = t.profiles || [];
+  const stats = t.stats || {};
+
+  openModal({
+    title: `Radiografía de Empresa — ${t.name}`,
+    size: 'lg',
+    bodyHtml: `
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="kpi-card" style="padding:12px;">
+          <div class="kpi-label">Clientes</div>
+          <div class="kpi-value" style="font-size:20px;">${Number(stats.clients || 0)}</div>
+        </div>
+        <div class="kpi-card" style="padding:12px;">
+          <div class="kpi-label">Órdenes</div>
+          <div class="kpi-value" style="font-size:20px;">${Number(stats.workOrders || 0)}</div>
+        </div>
+        <div class="kpi-card" style="padding:12px;">
+          <div class="kpi-label">Certificados</div>
+          <div class="kpi-value" style="font-size:20px;">${Number(stats.certificates || 0)}</div>
+        </div>
+        <div class="kpi-card" style="padding:12px;">
+          <div class="kpi-label">Total Cobrado</div>
+          <div class="kpi-value text-ok" style="font-size:18px;">${escapeHtml(fmtAmount(t.total_paid || 0, t.currency_code || 'MXN'))}</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px;margin-bottom:14px;background:var(--surface-alt);">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+          <div>
+            <span class="badge ${status.badge}">${escapeHtml(status.label)}</span>
+            <span class="badge" style="margin-left:6px;">${escapeHtml(t.plan_name || 'Plan')}</span>
+            <span class="badge" style="margin-left:6px;">Cupo: ${Number(t.max_technicians || 10)} técnicos</span>
+          </div>
+          <div class="text-xs text-muted">
+            Alta: ${escapeHtml(formatDate(t.created_at))}
+            ${t.last_payment_at ? ` · Último pago: ${escapeHtml(formatDate(t.last_payment_at))}` : ''}
+          </div>
+        </div>
+        ${t.admin_notes ? `<div class="text-xs" style="margin-top:8px;"><strong>Notas privadas:</strong> ${escapeHtml(t.admin_notes)}</div>` : ''}
+      </div>
+
+      <h4 style="margin-bottom:8px;">Usuarios de esta empresa (${profiles.length})</h4>
+      <div class="table-wrap" style="margin-bottom:16px;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Correo / Teléfono</th>
+              <th>Rol</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${profiles.length === 0 ? '<tr><td colspan="5" class="text-muted text-sm">Sin usuarios registrados.</td></tr>' : profiles.map((p) => `
+              <tr>
+                <td class="fw-600">${escapeHtml(p.full_name || 'Usuario')}${p.is_super_admin ? ' <span class="badge badge-primary">Súper Admin</span>' : ''}</td>
+                <td>
+                  <div class="text-sm">${escapeHtml(p.email || '—')}</div>
+                  ${p.phone ? `<div class="text-xs text-muted">${escapeHtml(p.phone)}</div>` : ''}
+                </td>
+                <td><span class="badge">${p.role === 'technician' ? 'Técnico' : 'Admin'}</span></td>
+                <td><span class="badge ${p.active ? 'badge-ok' : 'badge-danger'}">${p.active ? 'Activo' : 'Desactivado'}</span></td>
+                <td>
+                  ${p.id === myUserId ? '<span class="text-xs text-muted">Tu usuario</span>' : `
+                    <button type="button" class="btn btn-sm ${p.active ? 'btn-danger' : 'btn-ok'}" data-inspect-toggle-user="${escapeHtml(p.id)}" data-next-active="${p.active ? '0' : '1'}">
+                      ${p.active ? 'Desactivar' : 'Activar'}
+                    </button>
+                  `}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="margin-bottom:8px;">Historial de pagos (${tenantPayments.length})</h4>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Monto</th>
+              <th>Método</th>
+              <th>Referencia</th>
+              <th>Días</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tenantPayments.length === 0 ? '<tr><td colspan="5" class="text-muted text-sm">Sin pagos registrados todavía.</td></tr>' : tenantPayments.map((pay) => `
+              <tr>
+                <td class="text-sm">${escapeHtml(formatDateTime(pay.paid_at))}</td>
+                <td class="fw-600 text-ok">${escapeHtml(fmtAmount(pay.amount, pay.currency_code))}</td>
+                <td class="text-sm">${escapeHtml(pay.payment_method)}</td>
+                <td class="mono text-xs">${escapeHtml(pay.reference || '—')}</td>
+                <td class="text-sm">${Number(pay.days_added) <= 0 ? 'Vitalicio' : `+${pay.days_added}d`}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `,
+    footerHtml: `<button type="button" class="btn btn-primary" data-modal-close>Cerrar</button>`,
+    onMount(modalEl) {
+      modalEl.querySelectorAll('[data-inspect-toggle-user]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (dashboardCache?.isLocalPreview) {
+            showToast('Vista previa local: usa plaggo.app para modificar usuarios.', 'warn');
+            return;
+          }
+          const profileId = btn.dataset.inspectToggleUser;
+          const nextActive = btn.dataset.nextActive === '1';
+          btn.disabled = true;
+          const res = await superAdminToggleUser(profileId, nextActive);
+          if (!res.ok) {
+            btn.disabled = false;
+            showToast(res.error || 'No se pudo cambiar el estado del usuario.', 'danger');
+            return;
+          }
+          closeModal();
+          showToast(nextActive ? 'Usuario activado.' : 'Usuario desactivado.', 'ok');
+          onDone();
+        });
+      });
+    }
+  });
+}
+
+function openSendClientEmailModal(t, settings) {
+  const contact = getPrimaryContact(t);
+  const status = getTenantComputedStatus(t);
+  const priceStr = fmtAmount(t.monthly_price || settings?.default_monthly_price || 499, t.currency_code || settings?.default_currency || 'MXN');
+  const payLinkLine = settings?.payment_link_url ? `\nEnlace directo de pago: ${settings.payment_link_url}` : '';
+  const payInstrLine = settings?.payment_instructions ? `\nDatos para transferencia:\n${settings.payment_instructions}` : '';
+
+  const templates = {
+    reminder: {
+      subject: `Recordatorio de suscripción Plaggo MIP — ${t.name}`,
+      body: `Hola ${contact.name},\n\nTe recordamos que el acceso de ${t.name} en Plaggo MIP (https://plaggo.app) está próximo a vencer${status.expiresAt ? ` el ${formatDate(status.expiresAt)}` : ''}.\n\nPlan mensual: ${priceStr}${payLinkLine}${payInstrLine}\n\nUna vez realizado el pago, respóndenos con tu comprobante para renovar tu mes de inmediato.\n\nSaludos,\nEquipo Plaggo MIP`
+    },
+    confirmed: {
+      subject: `Pago confirmado y suscripción activa — Plaggo MIP`,
+      body: `Hola ${contact.name},\n\nConfirmamos la recepción de tu pago para ${t.name}. Tu cuenta en https://plaggo.app se encuentra activa y lista para seguir trabajando sin interrupciones.\n\n¡Gracias por confiar en Plaggo MIP!\nEquipo Plaggo MIP`
+    },
+    suspended: {
+      subject: `Aviso de pausa de acceso — Plaggo MIP (${t.name})`,
+      body: `Hola ${contact.name},\n\nEl acceso de ${t.name} a Plaggo MIP ha sido pausado por vencimiento de mensualidad. Toda tu información, clientes y certificados permanecen resguardados de forma segura.${payLinkLine}${payInstrLine}\n\nEnvíanos tu comprobante para reactivar tu cuenta en minutos.\n\nSaludos,\nEquipo Plaggo MIP`
+    }
+  };
+
+  openModal({
+    title: `Enviar Correo a ${t.name}`,
+    size: 'md',
+    bodyHtml: `
+      <form id="sa-email-form">
+        <div class="form-group">
+          <label class="form-label">Plantilla rápida</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" data-sa-tpl="reminder">Recordatorio de pago</button>
+            <button type="button" class="btn btn-sm" data-sa-tpl="confirmed">Pago confirmado</button>
+            <button type="button" class="btn btn-sm" data-sa-tpl="suspended">Aviso de suspensión</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Destinatario *</label>
+          <input type="email" class="input" name="to" required value="${escapeHtml(contact.email)}" placeholder="cliente@empresa.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Asunto *</label>
+          <input class="input" name="subject" id="sa-mail-subject" required value="${escapeHtml(templates.reminder.subject)}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mensaje *</label>
+          <textarea class="textarea" name="body" id="sa-mail-body" rows="8" required>${escapeHtml(templates.reminder.body)}</textarea>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="sa-send-mail-btn">${icon('mail', 15)} Enviar Correo Ahora</button>
+    `,
+    onMount(modalEl) {
+      modalEl.querySelectorAll('[data-sa-tpl]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tpl = templates[btn.dataset.saTpl];
+          if (!tpl) return;
+          modalEl.querySelector('#sa-mail-subject').value = tpl.subject;
+          modalEl.querySelector('#sa-mail-body').value = tpl.body;
+        });
+      });
+
+      modalEl.querySelector('#sa-send-mail-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#sa-email-form');
+        if (!form.reportValidity()) return;
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        const fd = new FormData(form);
+        const res = await sendCloudEmail({
+          to: String(fd.get('to')).trim(),
+          subject: String(fd.get('subject')).trim(),
+          text: String(fd.get('body')),
+          replyTo: settings?.support_email || 'vegocdp@gmail.com',
+          fromName: 'Plaggo MIP — Suscripciones'
+        });
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.innerHTML = `${icon('mail', 15)} Enviar Correo Ahora`;
+          showToast(res.error || 'No se pudo enviar el correo.', 'danger');
+          return;
+        }
+        closeModal();
+        showToast(`Correo enviado a ${fd.get('to')}.`, 'ok');
+      });
+    }
+  });
+}
+
+async function refreshDashboard(container) {
+  const sess = store.getState().session;
+  if (!sess?.isCloud) {
+    dashboardCache = buildLocalPreviewData();
+    loadError = '';
+    loadingState = false;
+    drawSuperAdmin(container);
+    return;
+  }
+
+  loadingState = true;
+  loadError = '';
+  drawSuperAdmin(container);
+
+  const res = await fetchSuperAdminDashboard();
+  loadingState = false;
+  if (!res.ok) {
+    loadError = res.error || 'Error al cargar datos del Súper Admin.';
+    dashboardCache = null;
+  } else {
+    dashboardCache = res.data;
+    if (res.data?.settings) {
+      store.setPlatformSettings(res.data.settings);
+    }
+  }
+  drawSuperAdmin(container);
+}
+
+function drawSuperAdmin(container) {
+  const sess = store.getState().session;
+  const myTenantId = sess?.tenantId || '';
+  const myUserId = sess?.userId || '';
+
+  if (loadingState && !dashboardCache) {
+    container.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2>Control Maestro · Súper Admin</h2>
+          <p class="text-muted text-sm">Cargando empresas, suscripciones y métricas globales desde Supabase...</p>
+        </div>
+      </div>
+      <div class="card" style="padding:36px;text-align:center;">
+        <div class="text-muted">Conectando con la nube de Plaggo MIP...</div>
+      </div>
+    `;
+    return;
+  }
+
+  if (loadError) {
+    const needsMigration = /super_admin_dashboard|does not exist|function/i.test(loadError);
+    container.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2>Control Maestro · Súper Admin</h2>
+          <p class="text-muted text-sm">Administración total de Plaggo MIP.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="sa-retry-btn">${icon('refresh-cw', 14)} Reintentar</button>
+        </div>
+      </div>
+      <div class="alert alert-danger">
+        <div>
+          <div class="fw-700">${needsMigration ? 'Falta ejecutar el script SQL del Súper Admin en Supabase' : 'No se pudo cargar el Panel Súper Admin'}</div>
+          <div class="text-sm" style="margin-top:4px;">${escapeHtml(loadError)}</div>
+          ${needsMigration ? '<div class="text-xs text-secondary" style="margin-top:6px;">Abre <strong>Supabase → SQL Editor → New query</strong>, pega el contenido de <code>supabase/super_admin.sql</code>, presiona <strong>Run</strong> y luego vuelve a dar clic en Reintentar.</div>' : ''}
+        </div>
+      </div>
+    `;
+    container.querySelector('#sa-retry-btn')?.addEventListener('click', () => refreshDashboard(container));
+    return;
+  }
+
+  const data = dashboardCache || buildLocalPreviewData();
+  const settings = { ...DEFAULT_PLATFORM_SETTINGS, ...(data.settings || {}) };
+  const tenants = Array.isArray(data.tenants) ? data.tenants : [];
+  const payments = Array.isArray(data.payments) ? data.payments : [];
+
+  // Métricas globales
+  const enriched = tenants.map((t) => ({ ...t, _status: getTenantComputedStatus(t), _contact: getPrimaryContact(t) }));
+  const totalTenants = enriched.length;
+  const activeCount = enriched.filter((t) => t._status.key === 'active' || t._status.key === 'lifetime' || (t._status.key === 'expiring' && t.plan_status === 'active')).length;
+  const trialActiveCount = enriched.filter((t) => t.plan_status === 'trial' && !t._status.isBlocked).length;
+  const expiringCount = enriched.filter((t) => t._status.key === 'expiring').length;
+  const blockedCount = enriched.filter((t) => t._status.isBlocked).length;
+  const mrr = enriched
+    .filter((t) => t.plan_status === 'active' && !t._status.isBlocked && Number(t.monthly_price || 0) > 0)
+    .reduce((sum, t) => sum + Number(t.monthly_price || 0), 0);
+
+  const thirtyDaysAgo = Date.now() - 30 * 86400000;
+  const collected30d = payments
+    .filter((p) => new Date(p.paid_at).getTime() >= thirtyDaysAgo)
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const collectedTotal = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const avgTicket = payments.length > 0 ? collectedTotal / payments.length : 0;
+
+  // Filtrado de empresas
+  const q = searchTerm.trim().toLowerCase();
+  const filteredTenants = enriched.filter((t) => {
+    if (tenantFilter === 'active' && !(t.plan_status === 'active' && !t._status.isBlocked)) return false;
+    if (tenantFilter === 'trial' && !(t.plan_status === 'trial' && !t._status.isBlocked)) return false;
+    if (tenantFilter === 'expiring' && t._status.key !== 'expiring') return false;
+    if (tenantFilter === 'expired' && t._status.key !== 'expired') return false;
+    if (tenantFilter === 'suspended' && t._status.key !== 'suspended') return false;
+    if (tenantFilter === 'lifetime' && t._status.key !== 'lifetime') return false;
+    if (!q) return true;
+    const hay = `${t.name} ${t.region_code} ${t.plan_name} ${t._contact.name} ${t._contact.email} ${t._contact.phone} ${t.admin_notes}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  // Usuarios globales consolidados
+  const allUsers = [];
+  for (const t of enriched) {
+    for (const p of t.profiles || []) {
+      allUsers.push({ ...p, tenantName: t.name, tenantId: t.id, tenantStatus: t._status });
+    }
+  }
+  const uq = userSearch.trim().toLowerCase();
+  const filteredUsers = allUsers.filter((u) => {
+    if (!uq) return true;
+    return `${u.full_name} ${u.email} ${u.phone} ${u.tenantName} ${u.role}`.toLowerCase().includes(uq);
+  });
+
+  // Pagos filtrados
+  const pq = paymentSearch.trim().toLowerCase();
+  const filteredPayments = payments.filter((p) => {
+    if (!pq) return true;
+    return `${p.tenant_name} ${p.payment_method} ${p.reference} ${p.notes}`.toLowerCase().includes(pq);
+  });
+
+  container.innerHTML = `
+    <div class="page-header">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2>Control Maestro · Súper Admin</h2>
+          <span class="badge badge-primary">${icon('crown', 12)} Dueño de Plaggo MIP</span>
+          ${data.isLocalPreview ? '<span class="badge badge-warn">Vista previa local</span>' : ''}
+        </div>
+        <p class="text-muted text-sm">Control absoluto de empresas, suscripciones mensuales, cobranza, usuarios y configuración global.</p>
+      </div>
+      <div class="page-actions">
+        <button type="button" class="btn btn-ok btn-sm" id="sa-new-payment-btn">${icon('credit-card', 14)} Registrar Pago</button>
+        <button type="button" class="btn btn-sm" id="sa-refresh-btn">${icon('refresh-cw', 14)} ${loadingState ? 'Actualizando...' : 'Actualizar'}</button>
+      </div>
+    </div>
+
+    ${settings.maintenance_mode ? `
+      <div class="alert alert-danger" style="margin-bottom:12px;">
+        <div><strong>Modo Mantenimiento ACTIVO:</strong> Todas las empresas clientes tienen el acceso pausado. Solo tú como Súper Admin puedes entrar.</div>
+        <button type="button" class="btn btn-sm" data-sa-jump-settings>Desactivar</button>
+      </div>
+    ` : ''}
+
+    ${!settings.allow_public_signups ? `
+      <div class="alert alert-warn" style="margin-bottom:12px;">
+        <div><strong>Registros públicos pausados:</strong> El botón "Crear Empresa" está cerrado para nuevos usuarios.</div>
+        <button type="button" class="btn btn-sm" data-sa-jump-settings>Cambiar</button>
+      </div>
+    ` : ''}
+
+    ${settings.global_announcement ? `
+      <div class="alert alert-info" style="margin-bottom:12px;">
+        <div><strong>${icon('megaphone', 14)} Aviso global activo:</strong> ${escapeHtml(settings.global_announcement)}</div>
+        <button type="button" class="btn btn-sm" data-sa-jump-settings>Editar</button>
+      </div>
+    ` : ''}
+
+    <div class="sa-kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Empresas Totales</div>
+        <div class="kpi-value">${totalTenants}</div>
+        <div class="kpi-sub">${allUsers.length} usuario(s) registrado(s)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Suscripciones Activas</div>
+        <div class="kpi-value text-ok">${activeCount}</div>
+        <div class="kpi-sub">Con acceso vigente</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">En Prueba Vigente</div>
+        <div class="kpi-value" style="color:var(--primary);">${trialActiveCount}</div>
+        <div class="kpi-sub">Prueba base: ${Number(settings.default_trial_days || 5)} días</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Por Vencer (≤ 5d)</div>
+        <div class="kpi-value text-warn">${expiringCount}</div>
+        <div class="kpi-sub">Enviar recordatorio</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Vencidas / Suspendidas</div>
+        <div class="kpi-value text-danger">${blockedCount}</div>
+        <div class="kpi-sub">Acceso bloqueado</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">MRR / Cobrado (30d)</div>
+        <div class="kpi-value text-ok" style="font-size:18px;">${escapeHtml(fmtAmount(mrr, settings.default_currency || 'MXN'))}</div>
+        <div class="kpi-sub">30d: ${escapeHtml(fmtAmount(collected30d, settings.default_currency || 'MXN'))}</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn ${activeTab === 'tenants' ? 'active' : ''}" data-sa-tab="tenants">
+        ${icon('building', 14)} Empresas (${totalTenants})
+      </button>
+      <button type="button" class="tab-btn ${activeTab === 'payments' ? 'active' : ''}" data-sa-tab="payments">
+        ${icon('credit-card', 14)} Pagos y Finanzas (${payments.length})
+      </button>
+      <button type="button" class="tab-btn ${activeTab === 'users' ? 'active' : ''}" data-sa-tab="users">
+        ${icon('users', 14)} Usuarios Globales (${allUsers.length})
+      </button>
+      <button type="button" class="tab-btn ${activeTab === 'settings' ? 'active' : ''}" data-sa-tab="settings">
+        ${icon('settings', 14)} Configuración Global
+      </button>
+    </div>
+
+    ${activeTab === 'tenants' ? `
+      <div class="card" style="padding:16px;">
+        <div class="filter-bar" style="justify-content:space-between;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1;">
+            <input type="search" class="input" id="sa-tenant-search" value="${escapeHtml(searchTerm)}" placeholder="Buscar empresa, correo, teléfono..." style="min-width:230px;flex:1;max-width:340px;">
+            <select class="select" id="sa-tenant-filter">
+              <option value="all" ${tenantFilter === 'all' ? 'selected' : ''}>Todas (${totalTenants})</option>
+              <option value="active" ${tenantFilter === 'active' ? 'selected' : ''}>Activas (${activeCount})</option>
+              <option value="trial" ${tenantFilter === 'trial' ? 'selected' : ''}>En Prueba (${trialActiveCount})</option>
+              <option value="expiring" ${tenantFilter === 'expiring' ? 'selected' : ''}>Por Vencer (${expiringCount})</option>
+              <option value="expired" ${tenantFilter === 'expired' ? 'selected' : ''}>Vencidas</option>
+              <option value="suspended" ${tenantFilter === 'suspended' ? 'selected' : ''}>Suspendidas</option>
+              <option value="lifetime" ${tenantFilter === 'lifetime' ? 'selected' : ''}>Vitalicias</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-sm" id="sa-export-tenants-csv">${icon('download', 14)} Exportar CSV</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Empresa</th>
+                <th>Titular / Contacto</th>
+                <th>Estado y Plan</th>
+                <th>Vencimiento</th>
+                <th>Uso</th>
+                <th>Mensualidad</th>
+                <th>Control Rápido</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredTenants.length === 0 ? `
+                <tr><td colspan="7" class="text-muted text-sm" style="text-align:center;padding:24px;">No hay empresas que coincidan con el filtro.</td></tr>
+              ` : filteredTenants.map((t) => {
+                const isOwn = t.id === myTenantId;
+                const st = t._status;
+                const contact = t._contact;
+                const waMsg = st.isBlocked
+                  ? `Hola ${contact.name}, te escribo de Plaggo MIP. El acceso de ${t.name} venció y está listo para reactivarse en cuanto realices tu mensualidad. ¿Te comparto los datos de pago?`
+                  : `Hola ${contact.name}, te escribo de Plaggo MIP para dar seguimiento a tu cuenta de ${t.name} (${st.label}). ¿Cómo te ha ido con el sistema?`;
+                const waUrl = buildWhatsAppUrl(contact.phone, waMsg);
+                return `
+                  <tr>
+                    <td>
+                      <div class="fw-700" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span>${escapeHtml(t.name)}</span>
+                        <span class="badge">${escapeHtml(t.region_code || 'MX')}</span>
+                        ${isOwn ? '<span class="badge badge-primary">Tu Empresa</span>' : ''}
+                      </div>
+                      <div class="text-xs text-muted">Alta: ${escapeHtml(formatDate(t.created_at))}</div>
+                      ${t.admin_notes ? `<div class="text-xs text-secondary" style="margin-top:2px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(t.admin_notes)}">📝 ${escapeHtml(t.admin_notes)}</div>` : ''}
+                    </td>
+                    <td>
+                      <div class="fw-600 text-sm">${escapeHtml(contact.name)}</div>
+                      <div class="text-xs text-muted">${escapeHtml(contact.email || 'Sin correo')}</div>
+                      ${contact.phone ? `<div class="text-xs text-muted">${escapeHtml(contact.phone)}</div>` : ''}
+                    </td>
+                    <td>
+                      <div><span class="badge ${st.badge}">${escapeHtml(st.label)}</span></div>
+                      <div class="text-xs text-muted" style="margin-top:3px;">${escapeHtml(t.plan_name || 'Estándar')}</div>
+                    </td>
+                    <td>
+                      ${st.key === 'lifetime'
+                        ? '<span class="fw-600 text-sm" style="color:var(--primary);">Indefinido</span>'
+                        : st.expiresAt
+                          ? `<div class="fw-600 text-sm">${escapeHtml(formatDate(st.expiresAt))}</div>
+                             <div class="text-xs ${st.isBlocked ? 'text-danger' : st.daysLeft <= 5 ? 'text-warn' : 'text-muted'}">${st.isBlocked ? 'Vencido' : `Restan ${st.daysLeft} día${st.daysLeft === 1 ? '' : 's'}`}</div>`
+                          : '<span class="text-xs text-muted">—</span>'}
+                    </td>
+                    <td>
+                      <div class="text-xs"><strong>${Number(t.stats?.clients || 0)}</strong> cli · <strong>${Number(t.stats?.workOrders || 0)}</strong> OTs</div>
+                      <div class="text-xs text-muted">${Number(t.stats?.certificates || 0)} cert · ${(t.profiles || []).length} usr</div>
+                    </td>
+                    <td>
+                      <div class="fw-600 text-sm tabular">${Number(t.monthly_price || 0) > 0 ? escapeHtml(fmtAmount(t.monthly_price, t.currency_code || 'MXN')) : '<span class="text-muted">$0</span>'}</div>
+                      <div class="text-xs text-muted">Cobrado: ${escapeHtml(fmtAmount(t.total_paid || 0, t.currency_code || 'MXN'))}</div>
+                    </td>
+                    <td>
+                      <div class="sa-action-row">
+                        <button type="button" class="btn btn-ok btn-sm" data-sa-pay="${escapeHtml(t.id)}" title="Registrar pago y sumar +30 días">${icon('credit-card', 13)} Cobrar/+30d</button>
+                        <button type="button" class="btn btn-sm" data-sa-edit="${escapeHtml(t.id)}" title="Editar plan, fecha, precio y cupo">${icon('edit', 13)} Editar</button>
+                        <button type="button" class="btn btn-sm" data-sa-inspect="${escapeHtml(t.id)}" title="Ver uso, usuarios y pagos">${icon('eye', 13)}</button>
+                        ${contact.phone ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener" title="Escribir por WhatsApp">${icon('message-circle', 13)}</a>` : ''}
+                        ${contact.email ? `<button type="button" class="btn btn-sm" data-sa-email="${escapeHtml(t.id)}" title="Enviar correo desde plaggo.app">${icon('mail', 13)}</button>` : ''}
+                        ${!isOwn ? (
+                          t.plan_status === 'suspended'
+                            ? `<button type="button" class="btn btn-primary btn-sm" data-sa-quick="reactivate" data-tenant-id="${escapeHtml(t.id)}" title="Reactivar acceso">${icon('check', 13)} Reactivar</button>`
+                            : `<button type="button" class="btn btn-danger btn-sm" data-sa-quick="suspend" data-tenant-id="${escapeHtml(t.id)}" title="Bloquear acceso al instante">${icon('ban', 13)} Suspender</button>`
+                        ) : ''}
+                        ${!isOwn ? `<button type="button" class="btn btn-danger btn-sm" data-sa-delete="${escapeHtml(t.id)}" title="Eliminar empresa definitivamente">${icon('trash', 13)}</button>` : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : activeTab === 'payments' ? `
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Cobrado Histórico</div>
+          <div class="kpi-value text-ok" style="font-size:20px;">${escapeHtml(fmtAmount(collectedTotal, settings.default_currency || 'MXN'))}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cobrado (Últimos 30d)</div>
+          <div class="kpi-value text-ok" style="font-size:20px;">${escapeHtml(fmtAmount(collected30d, settings.default_currency || 'MXN'))}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pagos Registrados</div>
+          <div class="kpi-value">${payments.length}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ticket Promedio</div>
+          <div class="kpi-value" style="font-size:20px;">${escapeHtml(fmtAmount(avgTicket, settings.default_currency || 'MXN'))}</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:16px;">
+        <div class="filter-bar" style="justify-content:space-between;">
+          <input type="search" class="input" id="sa-payment-search" value="${escapeHtml(paymentSearch)}" placeholder="Buscar por empresa, método o referencia..." style="min-width:240px;flex:1;max-width:360px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ok btn-sm" id="sa-new-payment-btn-2">${icon('plus', 14)} Registrar Pago</button>
+            <button type="button" class="btn btn-sm" id="sa-export-payments-csv">${icon('download', 14)} Exportar Pagos CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>Empresa</th>
+                <th>Monto</th>
+                <th>Método</th>
+                <th>Referencia</th>
+                <th>Periodo</th>
+                <th>Notas</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredPayments.length === 0 ? `
+                <tr><td colspan="7" class="text-muted text-sm" style="text-align:center;padding:24px;">Aún no hay pagos de suscripción registrados.</td></tr>
+              ` : filteredPayments.map((p) => `
+                <tr>
+                  <td class="text-sm">${escapeHtml(formatDateTime(p.paid_at))}</td>
+                  <td class="fw-600">${escapeHtml(p.tenant_name)}</td>
+                  <td class="fw-700 text-ok tabular">${escapeHtml(fmtAmount(p.amount, p.currency_code || 'MXN'))}</td>
+                  <td class="text-sm">${escapeHtml(p.payment_method)}</td>
+                  <td class="mono text-xs">${escapeHtml(p.reference || '—')}</td>
+                  <td><span class="badge badge-ok">${Number(p.days_added) <= 0 ? 'Vitalicio' : `+${p.days_added} días`}</span></td>
+                  <td class="text-xs text-muted">${escapeHtml(p.notes || '—')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : activeTab === 'users' ? `
+      <div class="card" style="padding:16px;">
+        <div class="filter-bar">
+          <input type="search" class="input" id="sa-user-search" value="${escapeHtml(userSearch)}" placeholder="Buscar usuario por nombre, correo o empresa..." style="min-width:240px;flex:1;max-width:380px;">
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Correo / Teléfono</th>
+                <th>Empresa</th>
+                <th>Rol</th>
+                <th>Estado</th>
+                <th>Control</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredUsers.length === 0 ? `
+                <tr><td colspan="6" class="text-muted text-sm" style="text-align:center;padding:24px;">Sin usuarios encontrados.</td></tr>
+              ` : filteredUsers.map((u) => `
+                <tr>
+                  <td class="fw-600">
+                    ${escapeHtml(u.full_name || 'Sin nombre')}
+                    ${u.is_super_admin ? ' <span class="badge badge-primary">Súper Admin</span>' : ''}
+                  </td>
+                  <td>
+                    <div class="text-sm">${escapeHtml(u.email || '—')}</div>
+                    ${u.phone ? `<div class="text-xs text-muted">${escapeHtml(u.phone)}</div>` : ''}
+                  </td>
+                  <td>
+                    <div class="fw-600 text-sm">${escapeHtml(u.tenantName)}</div>
+                    <span class="badge ${u.tenantStatus.badge}" style="margin-top:2px;">${escapeHtml(u.tenantStatus.label)}</span>
+                  </td>
+                  <td><span class="badge">${u.role === 'technician' ? 'Técnico' : 'Admin'}</span></td>
+                  <td><span class="badge ${u.active ? 'badge-ok' : 'badge-danger'}">${u.active ? 'Activo' : 'Desactivado'}</span></td>
+                  <td>
+                    ${u.id === myUserId ? '<span class="text-xs text-muted">Tu sesión</span>' : `
+                      <button type="button" class="btn btn-sm ${u.active ? 'btn-danger' : 'btn-ok'}" data-sa-toggle-user="${escapeHtml(u.id)}" data-next-active="${u.active ? '0' : '1'}">
+                        ${u.active ? 'Desactivar' : 'Activar'}
+                      </button>
+                    `}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : `
+      <form id="sa-global-settings-form">
+        <div class="grid-2">
+          <div class="card" style="padding:18px;">
+            <h3 style="margin-bottom:4px;">${icon('sliders', 16)} Registros y Pruebas Gratuitas</h3>
+            <p class="text-xs text-muted" style="margin-bottom:14px;">Controla cómo ingresan las nuevas empresas a https://plaggo.app.</p>
+
+            <div class="form-group">
+              <label class="checkbox-chip">
+                <input type="checkbox" name="allow_public_signups" ${settings.allow_public_signups ? 'checked' : ''}>
+                <span><strong>Permitir registros públicos ("Crear Empresa")</strong></span>
+              </label>
+              <span class="text-xs text-muted">Si lo desactivas, nadie podrá crear cuentas nuevas hasta que lo vuelvas a encender.</span>
+            </div>
+
+            <div class="form-grid" style="margin-top:10px;">
+              <div class="form-group">
+                <label class="form-label">Días de prueba gratuita *</label>
+                <input type="number" min="1" max="365" class="input" name="default_trial_days" required value="${Number(settings.default_trial_days || 5)}">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Moneda base</label>
+                <select class="select" name="default_currency">
+                  ${CURRENCIES.map((c) => `<option value="${c}" ${c === (settings.default_currency || 'MXN') ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group full">
+                <label class="form-label">Precio mensual estándar</label>
+                <input type="number" step="0.01" min="0" class="input" name="default_monthly_price" value="${Number(settings.default_monthly_price || 499)}">
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:18px;">
+            <h3 style="margin-bottom:4px;">${icon('credit-card', 16)} Pantalla de Cobro y Renovación</h3>
+            <p class="text-xs text-muted" style="margin-bottom:14px;">Datos que verán automáticamente las empresas cuando venza su prueba o su mes.</p>
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label">WhatsApp de Ventas (con lada)</label>
+                <input class="input mono" name="support_whatsapp" value="${escapeHtml(settings.support_whatsapp || '')}" placeholder="522297721891">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Correo de Soporte / Pagos</label>
+                <input type="email" class="input" name="support_email" value="${escapeHtml(settings.support_email || '')}" placeholder="vegocdp@gmail.com">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Enlace de Pago Online (Stripe / Mercado Pago / Clip)</label>
+              <input type="url" class="input" name="payment_link_url" value="${escapeHtml(settings.payment_link_url || '')}" placeholder="https://mpago.la/... o https://buy.stripe.com/...">
+              <span class="text-xs text-muted">Si pones un enlace, aparecerá un botón directo "Pagar Suscripción" en la pantalla de vencimiento.</span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Instrucciones de Transferencia (CLABE / Banco / Beneficiario)</label>
+              <textarea class="textarea" name="payment_instructions" rows="3" placeholder="Banco: BBVA&#10;CLABE: 012345678901234567&#10;Beneficiario: Vego CDP&#10;Envía tu comprobante por WhatsApp.">${escapeHtml(settings.payment_instructions || '')}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:18px;margin-top:14px;">
+          <h3 style="margin-bottom:4px;">${icon('megaphone', 16)} Aviso Global y Control de Emergencia</h3>
+          <p class="text-xs text-muted" style="margin-bottom:14px;">Comunica novedades a todas las empresas o pausa la plataforma por mantenimiento.</p>
+
+          <div class="form-group">
+            <label class="form-label">Banner de Aviso Global (déjalo vacío para ocultarlo)</label>
+            <input class="input" name="global_announcement" value="${escapeHtml(settings.global_announcement || '')}" placeholder="Ej. Nueva función disponible: ahora puedes enviar certificados por correo automático.">
+          </div>
+
+          <div class="sa-danger-zone">
+            <label class="checkbox-chip" style="border-color:var(--danger-border);background:#fff;">
+              <input type="checkbox" name="maintenance_mode" ${settings.maintenance_mode ? 'checked' : ''}>
+              <span class="text-danger fw-700">${icon('power', 14)} Activar Modo Mantenimiento Global</span>
+            </label>
+            <p class="text-xs text-secondary" style="margin:6px 0 0;">
+              Cuando está activo, todas las empresas ven una pantalla de "Mantenimiento en curso" y no pueden modificar datos. Tú como Súper Admin mantienes acceso normal.
+            </p>
+          </div>
+
+          <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary btn-lg" id="sa-save-settings-btn">${icon('check', 16)} Guardar Configuración Global</button>
+          </div>
+        </div>
+      </form>
+    `}
+  `;
+
+  // Eventos de navegación y recarga
+  container.querySelector('#sa-refresh-btn')?.addEventListener('click', () => refreshDashboard(container));
+  container.querySelector('#sa-new-payment-btn')?.addEventListener('click', () => openPaymentModal(null, tenants, settings, () => refreshDashboard(container)));
+  container.querySelector('#sa-new-payment-btn-2')?.addEventListener('click', () => openPaymentModal(null, tenants, settings, () => refreshDashboard(container)));
+
+  container.querySelectorAll('[data-sa-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.saTab;
+      drawSuperAdmin(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-jump-settings]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = 'settings';
+      drawSuperAdmin(container);
+    });
+  });
+
+  // Búsquedas y filtros
+  const tSearch = container.querySelector('#sa-tenant-search');
+  tSearch?.addEventListener('input', (e) => {
+    searchTerm = e.target.value;
+    const pos = e.target.selectionStart;
+    drawSuperAdmin(container);
+    const nextInp = container.querySelector('#sa-tenant-search');
+    if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+  });
+
+  container.querySelector('#sa-tenant-filter')?.addEventListener('change', (e) => {
+    tenantFilter = e.target.value;
+    drawSuperAdmin(container);
+  });
+
+  const pSearch = container.querySelector('#sa-payment-search');
+  pSearch?.addEventListener('input', (e) => {
+    paymentSearch = e.target.value;
+    const pos = e.target.selectionStart;
+    drawSuperAdmin(container);
+    const nextInp = container.querySelector('#sa-payment-search');
+    if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+  });
+
+  const uSearch = container.querySelector('#sa-user-search');
+  uSearch?.addEventListener('input', (e) => {
+    userSearch = e.target.value;
+    const pos = e.target.selectionStart;
+    drawSuperAdmin(container);
+    const nextInp = container.querySelector('#sa-user-search');
+    if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+  });
+
+  // Exportar CSV
+  container.querySelector('#sa-export-tenants-csv')?.addEventListener('click', () => {
+    downloadCsv(
+      `plaggo-empresas-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Empresa', 'País', 'Titular', 'Correo', 'Teléfono', 'Estado', 'Plan', 'Vencimiento', 'Mensualidad', 'Moneda', 'Total Cobrado', 'Clientes', 'OTs', 'Certificados', 'Notas'],
+      filteredTenants.map((t) => [
+        t.name,
+        t.region_code,
+        t._contact.name,
+        t._contact.email,
+        t._contact.phone,
+        t._status.label,
+        t.plan_name,
+        t._status.key === 'lifetime' ? 'Indefinido' : (t._status.expiresAt ? formatDate(t._status.expiresAt) : ''),
+        Number(t.monthly_price || 0),
+        t.currency_code || 'MXN',
+        Number(t.total_paid || 0),
+        Number(t.stats?.clients || 0),
+        Number(t.stats?.workOrders || 0),
+        Number(t.stats?.certificates || 0),
+        t.admin_notes || ''
+      ])
+    );
+    showToast('Listado de empresas exportado a CSV.', 'ok');
+  });
+
+  container.querySelector('#sa-export-payments-csv')?.addEventListener('click', () => {
+    downloadCsv(
+      `plaggo-pagos-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Fecha', 'Empresa', 'Monto', 'Moneda', 'Método', 'Referencia', 'Días Agregados', 'Notas'],
+      filteredPayments.map((p) => [
+        formatDateTime(p.paid_at),
+        p.tenant_name,
+        Number(p.amount || 0),
+        p.currency_code || 'MXN',
+        p.payment_method,
+        p.reference,
+        Number(p.days_added) <= 0 ? 'Vitalicio' : p.days_added,
+        p.notes
+      ])
+    );
+    showToast('Historial de pagos exportado a CSV.', 'ok');
+  });
+
+  // Acciones por empresa
+  container.querySelectorAll('[data-sa-pay]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = tenants.find((x) => x.id === btn.dataset.saPay);
+      if (target) openPaymentModal(target, tenants, settings, () => refreshDashboard(container));
+    });
+  });
+
+  container.querySelectorAll('[data-sa-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = tenants.find((x) => x.id === btn.dataset.saEdit);
+      if (target) openEditTenantModal(target, target.id === myTenantId, () => refreshDashboard(container));
+    });
+  });
+
+  container.querySelectorAll('[data-sa-inspect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = tenants.find((x) => x.id === btn.dataset.saInspect);
+      if (target) openInspectTenantModal(target, payments, myUserId, () => refreshDashboard(container));
+    });
+  });
+
+  container.querySelectorAll('[data-sa-email]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = tenants.find((x) => x.id === btn.dataset.saEmail);
+      if (target) openSendClientEmailModal(target, settings);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-quick]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (data.isLocalPreview) {
+        showToast('Vista previa local: usa plaggo.app para suspender o reactivar cuentas.', 'warn');
+        return;
+      }
+      const action = btn.dataset.saQuick;
+      const tenantId = btn.dataset.tenantId;
+      const target = tenants.find((x) => x.id === tenantId);
+      if (!target) return;
+
+      let reason = '';
+      if (action === 'suspend') {
+        const input = window.prompt(`¿Suspender el acceso de "${target.name}"?\nEscribe el motivo (opcional):`, 'Mensualidad pendiente de pago');
+        if (input === null) return;
+        reason = input;
+      } else if (action === 'reactivate') {
+        if (!window.confirm(`¿Reactivar el acceso de "${target.name}"? (Si su fecha ya venció, se le sumarán +30 días automáticamente).`)) return;
+      }
+
+      btn.disabled = true;
+      const res = await superAdminQuickAction({ tenantId, action, days: 30, reason });
+      if (!res.ok) {
+        btn.disabled = false;
+        showToast(res.error || 'No se pudo aplicar la acción.', 'danger');
+        return;
+      }
+      showToast(action === 'suspend' ? `${target.name} suspendida.` : `${target.name} reactivada.`, 'ok');
+      refreshDashboard(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (data.isLocalPreview) {
+        showToast('Vista previa local: usa plaggo.app para eliminar empresas.', 'warn');
+        return;
+      }
+      const tenantId = btn.dataset.saDelete;
+      const target = tenants.find((x) => x.id === tenantId);
+      if (!target) return;
+      const typed = window.prompt(`⚠️ ACCIÓN IRREVERSIBLE\nSe borrará "${target.name}" junto con TODOS sus clientes, órdenes, certificados, usuarios y pagos.\n\nEscribe ELIMINAR para confirmar:`);
+      if (typed !== 'ELIMINAR') {
+        if (typed !== null) showToast('Eliminación cancelada (debes escribir ELIMINAR).', 'info');
+        return;
+      }
+      btn.disabled = true;
+      const res = await superAdminDeleteTenant(tenantId);
+      if (!res.ok) {
+        btn.disabled = false;
+        showToast(res.error || 'No se pudo eliminar la empresa.', 'danger');
+        return;
+      }
+      showToast(`Empresa "${target.name}" eliminada permanentemente.`, 'ok');
+      refreshDashboard(container);
+    });
+  });
+
+  // Activar/desactivar usuario desde pestaña Usuarios Globales
+  container.querySelectorAll('[data-sa-toggle-user]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (data.isLocalPreview) {
+        showToast('Vista previa local: usa plaggo.app para modificar usuarios.', 'warn');
+        return;
+      }
+      const profileId = btn.dataset.saToggleUser;
+      const nextActive = btn.dataset.nextActive === '1';
+      btn.disabled = true;
+      const res = await superAdminToggleUser(profileId, nextActive);
+      if (!res.ok) {
+        btn.disabled = false;
+        showToast(res.error || 'No se pudo actualizar el usuario.', 'danger');
+        return;
+      }
+      showToast(nextActive ? 'Usuario activado.' : 'Usuario desactivado.', 'ok');
+      refreshDashboard(container);
+    });
+  });
+
+  // Guardar configuración global
+  container.querySelector('#sa-global-settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (data.isLocalPreview) {
+      showToast('Vista previa local: inicia sesión en plaggo.app para guardar la configuración global.', 'warn');
+      return;
+    }
+    const btn = container.querySelector('#sa-save-settings-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const payload = {
+      allow_public_signups: form.querySelector('[name="allow_public_signups"]')?.checked ?? true,
+      default_trial_days: Number(fd.get('default_trial_days') || 5),
+      default_monthly_price: Number(fd.get('default_monthly_price') || 499),
+      default_currency: String(fd.get('default_currency') || 'MXN'),
+      support_whatsapp: String(fd.get('support_whatsapp') || ''),
+      support_email: String(fd.get('support_email') || ''),
+      payment_link_url: String(fd.get('payment_link_url') || ''),
+      payment_instructions: String(fd.get('payment_instructions') || ''),
+      global_announcement: String(fd.get('global_announcement') || ''),
+      maintenance_mode: form.querySelector('[name="maintenance_mode"]')?.checked ?? false
+    };
+
+    const res = await superAdminUpdateSettings(payload);
+    if (!res.ok) {
+      if (btn) { btn.disabled = false; btn.innerHTML = `${icon('check', 16)} Guardar Configuración Global`; }
+      showToast(res.error || 'Error al guardar configuración.', 'danger');
+      return;
+    }
+    store.setPlatformSettings(res.data || payload);
+    showToast('Configuración global guardada y aplicada en vivo.', 'ok');
+    refreshDashboard(container);
+  });
+}
+
+export function renderSuperAdmin(container) {
+  if (!store.isSuperAdmin()) {
+    container.innerHTML = `
+      <div class="alert alert-danger">
+        <div><strong>Acceso restringido:</strong> Este módulo es exclusivo del Súper Administrador de Plaggo MIP.</div>
+      </div>
+    `;
+    return;
+  }
+
+  if (!dashboardCache && !loadingState) {
+    refreshDashboard(container);
+  } else {
+    drawSuperAdmin(container);
+  }
+}

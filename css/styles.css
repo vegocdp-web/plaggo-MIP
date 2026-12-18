@@ -3028,3 +3028,57 @@ html[data-theme="dark"] .nom256-sheet {
     display: none !important;
   }
 }
+
+/* ============================================================================
+   Panel Súper Admin y Banner Global
+   ============================================================================ */
+.sa-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sa-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.sa-danger-zone {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.sa-global-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 18px;
+  background: var(--primary-soft);
+  border-bottom: 1px solid var(--border);
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 1240px) {
+  .sa-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .sa-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sa-global-banner {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}

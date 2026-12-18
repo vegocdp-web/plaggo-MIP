@@ -1,7 +1,7 @@
 import { saveStateToIDB } from './offlineDb.js';
 import { getCountryConfig, getEffectiveRegion } from './regions.js';
 import { createSeedState } from './seedData.js';
-import { getCloudSessionContext, loadCloudTenantRecords, signOutCloud, syncCloudTenantState } from './supabaseClient.js';
+import { DEFAULT_PLATFORM_SETTINGS, fetchPublicPlatformSettings, getCloudSessionContext, loadCloudTenantRecords, signOutCloud, syncCloudTenantState } from './supabaseClient.js';
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
 
 const STORAGE_KEY = 'plaggo_mip_saas_v1';
@@ -11,6 +11,7 @@ class PlaggoStore {
     this.listeners = new Set();
     this.cloudSyncTimer = null;
     this.cloudSyncState = 'idle';
+    this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS };
     this.state = this.load();
   }
 
@@ -186,6 +187,7 @@ class PlaggoStore {
 
   scheduleCloudSync() {
     if (!this.state.session?.isCloud || this.isOffline()) return;
+    if (this.getTrialStatus().isExpired) return;
     clearTimeout(this.cloudSyncTimer);
     this.cloudSyncState = 'syncing';
     this.cloudSyncTimer = setTimeout(async () => {
@@ -196,9 +198,37 @@ class PlaggoStore {
     }, 800);
   }
 
+  async loadPlatformSettings() {
+    const settings = await fetchPublicPlatformSettings();
+    this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS, ...(settings || {}) };
+    this.notify();
+    return this.platformSettings;
+  }
+
+  getPlatformSettings() {
+    return this.platformSettings || { ...DEFAULT_PLATFORM_SETTINGS };
+  }
+
+  setPlatformSettings(next) {
+    this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS, ...(next || {}) };
+    this.notify();
+  }
+
+  isSuperAdmin() {
+    const sess = this.state.session;
+    if (!sess) return false;
+    if (sess.isCloud) return Boolean(sess.isSuperAdmin);
+    // En modo demo local (localhost), permitir previsualización si es admin
+    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    return isLocal && this.state.role === 'admin';
+  }
+
   async hydrateFromCloud() {
     try {
       const ctx = await getCloudSessionContext();
+      if (ctx?.platformSettings) {
+        this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS, ...ctx.platformSettings };
+      }
       if (!ctx) return { ok: false };
       if (!ctx.profile || !ctx.tenantRow) {
         return { ok: false, error: ctx.error || 'Falta configurar las tablas o permisos en Supabase.' };
@@ -224,14 +254,20 @@ class PlaggoStore {
         id: ctx.tenantRow.id,
         isCloud: true,
         planStatus: ctx.tenantRow.plan_status || 'active',
+        planName: ctx.tenantRow.plan_name || '',
         trialEndsAt: ctx.tenantRow.trial_ends_at || null,
+        subscriptionEndsAt: ctx.tenantRow.subscription_ends_at || null,
+        monthlyPrice: Number(ctx.tenantRow.monthly_price || 0),
+        currencyCode: ctx.tenantRow.currency_code || cfg.currencyCode || 'MXN',
+        maxTechnicians: Number(ctx.tenantRow.max_technicians || 10),
+        suspendedReason: ctx.tenantRow.suspended_reason || '',
         company: baseCompany,
         administrators: [{
           id: ctx.profile.id,
           name: ctx.profile.full_name,
           email: ctx.profile.email || '',
-          roleTitle: 'Administrador',
-          status: 'Activo'
+          roleTitle: ctx.profile.is_super_admin ? 'Súper Admin' : 'Administrador',
+          status: ctx.profile.active === false ? 'Inactivo' : 'Activo'
         }],
         technicians: existingIdx >= 0 ? (this.state.tenants[existingIdx].technicians || []) : [{
           id: `tech-${ctx.profile.id}`,
@@ -267,10 +303,16 @@ class PlaggoStore {
         userId: ctx.profile.id,
         role: this.state.role,
         name: ctx.profile.full_name,
-        subtitle: this.state.role === 'admin' ? 'Administrador (Nube)' : 'Técnico (Nube)',
+        email: ctx.profile.email || '',
+        subtitle: ctx.profile.is_super_admin ? 'Súper Admin' : (this.state.role === 'admin' ? 'Administrador (Nube)' : 'Técnico (Nube)'),
         isCloud: true,
+        isSuperAdmin: Boolean(ctx.profile.is_super_admin),
+        profileActive: ctx.profile.active !== false,
         planStatus: cloudTenant.planStatus,
-        trialEndsAt: cloudTenant.trialEndsAt
+        planName: cloudTenant.planName,
+        trialEndsAt: cloudTenant.trialEndsAt,
+        subscriptionEndsAt: cloudTenant.subscriptionEndsAt,
+        suspendedReason: cloudTenant.suspendedReason
       };
       this.cloudSyncState = 'synced';
       try {
@@ -302,20 +344,143 @@ class PlaggoStore {
   getTrialStatus() {
     const sess = this.state.session;
     const tenant = this.getActiveTenant();
+    const settings = this.getPlatformSettings();
+
     if (!sess?.isCloud) {
-      return { isTrial: false, isExpired: false, daysLeft: null, planStatus: 'active', trialEndsAt: null };
+      return {
+        isTrial: false,
+        isSubscription: false,
+        isExpiringSoon: false,
+        isLifetime: true,
+        isExpired: false,
+        blockReason: null,
+        daysLeft: null,
+        planStatus: 'active',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        suspendedReason: ''
+      };
     }
+
+    // El Súper Admin nunca puede quedar bloqueado
+    if (sess.isSuperAdmin) {
+      return {
+        isTrial: false,
+        isSubscription: false,
+        isExpiringSoon: false,
+        isLifetime: true,
+        isExpired: false,
+        blockReason: null,
+        daysLeft: null,
+        planStatus: 'active',
+        trialEndsAt: null,
+        subscriptionEndsAt: null,
+        suspendedReason: ''
+      };
+    }
+
     const planStatus = tenant?.planStatus || sess.planStatus || 'active';
     const trialEndsAt = tenant?.trialEndsAt || sess.trialEndsAt || null;
-    if (planStatus === 'suspended') {
-      return { isTrial: false, isExpired: true, daysLeft: 0, planStatus, trialEndsAt };
+    const subscriptionEndsAt = tenant?.subscriptionEndsAt ?? sess.subscriptionEndsAt ?? null;
+    const suspendedReason = tenant?.suspendedReason || sess.suspendedReason || '';
+
+    if (settings.maintenance_mode) {
+      return {
+        isTrial: false,
+        isSubscription: false,
+        isExpiringSoon: false,
+        isLifetime: false,
+        isExpired: true,
+        blockReason: 'maintenance',
+        daysLeft: 0,
+        planStatus,
+        trialEndsAt,
+        subscriptionEndsAt,
+        suspendedReason: ''
+      };
     }
+
+    if (sess.profileActive === false) {
+      return {
+        isTrial: false,
+        isSubscription: false,
+        isExpiringSoon: false,
+        isLifetime: false,
+        isExpired: true,
+        blockReason: 'user_inactive',
+        daysLeft: 0,
+        planStatus,
+        trialEndsAt,
+        subscriptionEndsAt,
+        suspendedReason: 'Tu usuario fue desactivado por el administrador de Plaggo MIP.'
+      };
+    }
+
+    if (planStatus === 'suspended') {
+      return {
+        isTrial: false,
+        isSubscription: false,
+        isExpiringSoon: false,
+        isLifetime: false,
+        isExpired: true,
+        blockReason: 'suspended',
+        daysLeft: 0,
+        planStatus,
+        trialEndsAt,
+        subscriptionEndsAt,
+        suspendedReason
+      };
+    }
+
     if (planStatus === 'trial' && trialEndsAt) {
       const msLeft = new Date(trialEndsAt).getTime() - Date.now();
       const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
-      return { isTrial: true, isExpired: msLeft <= 0, daysLeft, planStatus, trialEndsAt };
+      return {
+        isTrial: true,
+        isSubscription: false,
+        isExpiringSoon: daysLeft <= 2,
+        isLifetime: false,
+        isExpired: msLeft <= 0,
+        blockReason: msLeft <= 0 ? 'trial_expired' : null,
+        daysLeft,
+        planStatus,
+        trialEndsAt,
+        subscriptionEndsAt,
+        suspendedReason: ''
+      };
     }
-    return { isTrial: false, isExpired: false, daysLeft: null, planStatus, trialEndsAt };
+
+    if (planStatus === 'active' && subscriptionEndsAt) {
+      const msLeft = new Date(subscriptionEndsAt).getTime() - Date.now();
+      const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+      return {
+        isTrial: false,
+        isSubscription: true,
+        isExpiringSoon: msLeft > 0 && daysLeft <= 5,
+        isLifetime: false,
+        isExpired: msLeft <= 0,
+        blockReason: msLeft <= 0 ? 'subscription_expired' : null,
+        daysLeft,
+        planStatus,
+        trialEndsAt,
+        subscriptionEndsAt,
+        suspendedReason: ''
+      };
+    }
+
+    return {
+      isTrial: false,
+      isSubscription: false,
+      isExpiringSoon: false,
+      isLifetime: true,
+      isExpired: false,
+      blockReason: null,
+      daysLeft: null,
+      planStatus,
+      trialEndsAt,
+      subscriptionEndsAt,
+      suspendedReason: ''
+    };
   }
 
   getActiveTenant() {
@@ -534,7 +699,7 @@ class PlaggoStore {
   getTechQuota() {
     const tenant = this.getActiveTenant();
     const activeCount = tenant.technicians.filter((t) => t.status === 'Activo').length;
-    const includedSeats = Number(tenant.license?.baseTechSeats || 10);
+    const includedSeats = Number(tenant.maxTechnicians || tenant.license?.baseTechSeats || 10);
     const extraSeats = Number(tenant.license?.extraTechSeats || 0);
     const totalSeats = includedSeats + extraSeats;
     const extraSeatPriceUsd = Number(tenant.license?.extraSeatPriceUsd || 19);
