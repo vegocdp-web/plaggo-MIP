@@ -113,6 +113,11 @@ let loginError = '';
 let loginInfo = '';
 
 function renderLogin(root) {
+  const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  if (!isLocalDev && (loginTab === 'admin' || loginTab === 'technician')) {
+    loginTab = 'cloud';
+  }
+
   root.innerHTML = `
     <div class="login-shell">
       <div class="card view-enter login-card">
@@ -123,10 +128,12 @@ function renderLogin(root) {
         </div>
 
         <div class="tabs login-tabs" style="margin-bottom:16px;">
-          <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Entrar (Nube)</button>
+          <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Iniciar Sesión</button>
           <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
-          <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
-          <button type="button" class="tab-btn ${loginTab === 'technician' ? 'active' : ''}" data-login-tab="technician">Demo Técnico</button>
+          ${isLocalDev ? `
+            <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
+            <button type="button" class="tab-btn ${loginTab === 'technician' ? 'active' : ''}" data-login-tab="technician">Demo Técnico</button>
+          ` : ''}
         </div>
 
         ${loginError ? `<div class="alert alert-danger" style="margin-bottom:12px;"><span class="text-xs">${escapeHtml(loginError)}</span></div>` : ''}
@@ -198,15 +205,17 @@ function renderLogin(root) {
           </form>
         `}
 
-        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
-          <div class="text-xs text-muted" style="margin-bottom:8px;">Accesos rápidos de prueba (Demo local):</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm" data-quick-admin="alejandro@plaggomx.com">Admin 1 MX</button>
-            <button type="button" class="btn btn-sm" data-quick-admin="mariana@plaggomx.com">Admin 2 MX</button>
-            <button type="button" class="btn btn-sm" data-quick-tech="55 3210 4411">Técnico MX</button>
-            <button type="button" class="btn btn-sm" data-quick-admin="camila@andinas.co">Admin Colombia</button>
+        ${isLocalDev ? `
+          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+            <div class="text-xs text-muted" style="margin-bottom:8px;">Accesos rápidos de prueba (Demo local):</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-quick-admin="alejandro@plaggomx.com">Admin 1 MX</button>
+              <button type="button" class="btn btn-sm" data-quick-admin="mariana@plaggomx.com">Admin 2 MX</button>
+              <button type="button" class="btn btn-sm" data-quick-tech="55 3210 4411">Técnico MX</button>
+              <button type="button" class="btn btn-sm" data-quick-admin="camila@andinas.co">Admin Colombia</button>
+            </div>
           </div>
-        </div>
+        ` : ''}
       </div>
     </div>
   `;
