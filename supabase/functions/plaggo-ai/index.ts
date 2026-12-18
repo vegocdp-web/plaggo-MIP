@@ -13,25 +13,35 @@ Si preguntan algo ajeno a Plaggo MIP o al MIP (deportes, cocina, política, entr
 
 Responde en español claro, breve y directo.`;
 
+function collectTextDeep(node: unknown, out: string[]) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectTextDeep(item, out);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  // Ignorar bloques internos de pensamiento (thought) y tomar solo texto final
+  if (obj.type === 'thought') return;
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    out.push(obj.output_text.trim());
+  }
+  if (typeof obj.text === 'string' && obj.text.trim()) {
+    out.push(obj.text.trim());
+  }
+  if (obj.outputs) collectTextDeep(obj.outputs, out);
+  if (obj.content) collectTextDeep(obj.content, out);
+  if (obj.parts) collectTextDeep(obj.parts, out);
+  if (obj.steps) collectTextDeep(obj.steps, out);
+  if (obj.candidates) collectTextDeep(obj.candidates, out);
+}
+
 function extractInteractionText(data: Record<string, unknown>): string {
   if (typeof data?.output_text === 'string' && data.output_text.trim()) {
-    return data.output_text;
+    return data.output_text.trim();
   }
-  const outputs = Array.isArray(data?.outputs) ? data.outputs : [];
-  for (const out of outputs) {
-    if (out && typeof out === 'object' && 'text' in out && typeof (out as { text?: unknown }).text === 'string') {
-      return (out as { text: string }).text;
-    }
-  }
-  const steps = Array.isArray(data?.steps) ? data.steps : [];
-  for (let i = steps.length - 1; i >= 0; i -= 1) {
-    const step = steps[i] as { outputs?: Array<{ type?: string; text?: string }> };
-    const stepOuts = Array.isArray(step?.outputs) ? step.outputs : [];
-    for (const o of stepOuts) {
-      if (typeof o?.text === 'string' && o.text.trim()) return o.text;
-    }
-  }
-  return '';
+  const found: string[] = [];
+  collectTextDeep(data, found);
+  return found.length > 0 ? found[found.length - 1] : '';
 }
 
 Deno.serve(async (req) => {

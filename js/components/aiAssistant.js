@@ -275,6 +275,16 @@ const MIP_KNOWLEDGE = [
     ]
   },
   {
+    keys: ['prevenir', 'prevencion', 'preventivo', 'evitar plaga', 'manejo integrado', 'como empiezo'],
+    title: 'Prevención MIP — 4 Pilares Fundamentales',
+    body: [
+      '**1. Exclusión física (hermeticidad):** Instala guardapolvos en puertas, mosquiteros íntegros, rejillas en coladeras y sella grietas, hendiduras y pasos de tubería.',
+      '**2. Saneamiento y orden:** Elimina restos de alimento, grasa, agua encharcada y acumulación de cartón o tarimas pegadas a muros (mantén pasillo sanitario de 30–50 cm).',
+      '**3. Monitoreo continuo:** Coloca estaciones cebaderas en perímetro exterior, trampas mecánicas/engomadas en interiores y lámparas UV en accesos para detectar actividad temprana.',
+      '**4. Control dirigido (NOM-256):** Aplica barreras o geles preventivos solo donde haga falta, rotando ingredientes activos y verificando siempre la etiqueta RSCO.'
+    ]
+  },
+  {
     keys: ['dosis', 'cuanto pongo', 'cuanto aplicar', 'mezcla', 'dilucion', 'ml', 'litro', 'reingreso', 'epp', 'etiqueta'],
     title: 'Cálculo de Dosis y Seguridad (NOM-256)',
     body: [

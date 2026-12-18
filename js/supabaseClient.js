@@ -105,7 +105,7 @@ export async function getCloudSessionContext() {
 
   const { data: tenantRow, error: tenErr } = await sb
     .from('tenants')
-    .select('id, name, region_code, company_config')
+    .select('id, name, region_code, company_config, plan_status, trial_ends_at')
     .eq('id', profile.tenant_id)
     .maybeSingle();
 

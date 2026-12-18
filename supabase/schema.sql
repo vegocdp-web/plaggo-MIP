@@ -12,6 +12,8 @@ create table if not exists public.tenants (
   name text not null,
   region_code text not null default 'MX',
   company_config jsonb not null default '{}'::jsonb,
+  plan_status text not null default 'trial' check (plan_status in ('trial', 'active', 'suspended')),
+  trial_ends_at timestamptz not null default (now() + interval '5 days'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -68,11 +70,13 @@ begin
 
   select email into v_email from auth.users where id = v_uid;
 
-  insert into public.tenants (name, region_code, company_config)
+  insert into public.tenants (name, region_code, company_config, plan_status, trial_ends_at)
   values (
     coalesce(nullif(trim(p_company_name), ''), 'Mi Empresa MIP'),
     coalesce(nullif(trim(p_region_code), ''), 'MX'),
-    jsonb_build_object('name', coalesce(nullif(trim(p_company_name), ''), 'Mi Empresa MIP'), 'email', coalesce(v_email, ''), 'phone', coalesce(p_phone, ''))
+    jsonb_build_object('name', coalesce(nullif(trim(p_company_name), ''), 'Mi Empresa MIP'), 'email', coalesce(v_email, ''), 'phone', coalesce(p_phone, '')),
+    'trial',
+    now() + interval '5 days'
   )
   returning id into v_tenant_id;
 

@@ -223,6 +223,8 @@ class PlaggoStore {
         ...(existingIdx >= 0 ? this.state.tenants[existingIdx] : {}),
         id: ctx.tenantRow.id,
         isCloud: true,
+        planStatus: ctx.tenantRow.plan_status || 'active',
+        trialEndsAt: ctx.tenantRow.trial_ends_at || null,
         company: baseCompany,
         administrators: [{
           id: ctx.profile.id,
@@ -266,7 +268,9 @@ class PlaggoStore {
         role: this.state.role,
         name: ctx.profile.full_name,
         subtitle: this.state.role === 'admin' ? 'Administrador (Nube)' : 'Técnico (Nube)',
-        isCloud: true
+        isCloud: true,
+        planStatus: cloudTenant.planStatus,
+        trialEndsAt: cloudTenant.trialEndsAt
       };
       this.cloudSyncState = 'synced';
       try {
@@ -293,6 +297,25 @@ class PlaggoStore {
 
   getState() {
     return this.state;
+  }
+
+  getTrialStatus() {
+    const sess = this.state.session;
+    const tenant = this.getActiveTenant();
+    if (!sess?.isCloud) {
+      return { isTrial: false, isExpired: false, daysLeft: null, planStatus: 'active', trialEndsAt: null };
+    }
+    const planStatus = tenant?.planStatus || sess.planStatus || 'active';
+    const trialEndsAt = tenant?.trialEndsAt || sess.trialEndsAt || null;
+    if (planStatus === 'suspended') {
+      return { isTrial: false, isExpired: true, daysLeft: 0, planStatus, trialEndsAt };
+    }
+    if (planStatus === 'trial' && trialEndsAt) {
+      const msLeft = new Date(trialEndsAt).getTime() - Date.now();
+      const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+      return { isTrial: true, isExpired: msLeft <= 0, daysLeft, planStatus, trialEndsAt };
+    }
+    return { isTrial: false, isExpired: false, daysLeft: null, planStatus, trialEndsAt };
   }
 
   getActiveTenant() {

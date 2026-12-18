@@ -401,6 +401,34 @@ function renderApp() {
   const region = store.getRegion();
   applyBrandingTheme(tenant.company);
 
+  const trial = store.getTrialStatus();
+  if (trial.isExpired) {
+    root.innerHTML = `
+      <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
+        <div class="card view-enter" style="width:100%;max-width:460px;padding:28px;text-align:center;">
+          <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo" style="margin:0 auto 10px;">
+          <div class="brand-slogan brand-slogan-lg" style="margin-bottom:16px;">El cerebro digital de tu empresa MIP.</div>
+          <span class="badge badge-danger" style="margin-bottom:12px;">Acceso Temporal Finalizado</span>
+          <h2 style="margin:6px 0 8px;">Tu periodo de prueba de 5 días ha terminado</h2>
+          <p class="text-sm text-secondary" style="margin-bottom:18px;">
+            La cuenta de prueba para <strong>${escapeHtml(tenant.company?.name || 'tu empresa')}</strong> cumplió su vigencia. Contacta al equipo de <strong>Plaggo MIP</strong> para activar tu licencia y conservar toda tu información.
+          </p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
+            <a class="btn btn-whatsapp" href="https://wa.me/522297721891?text=${encodeURIComponent(`Hola, terminé mi prueba de 5 días en Plaggo MIP (${tenant.company?.name || ''}) y quiero activar mi licencia.`)}" target="_blank" rel="noopener">Activar por WhatsApp</a>
+            <a class="btn btn-primary" href="mailto:vegocdp@gmail.com?subject=${encodeURIComponent('Activar licencia Plaggo MIP')}">Solicitar Activación</a>
+          </div>
+          <button type="button" class="btn btn-sm" id="trial-logout-btn">Cerrar sesión</button>
+        </div>
+      </div>
+    `;
+    root.querySelector('#trial-logout-btn')?.addEventListener('click', () => {
+      store.logout();
+      renderApp();
+    });
+    syncAiAssistant({ activeRoute, navigate });
+    return;
+  }
+
   if (state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(activeRoute)) {
     activeRoute = 'workOrders';
   }
@@ -490,6 +518,7 @@ function renderApp() {
           </div>
 
           <div class="topbar-right">
+            ${trial.isTrial ? `<span class="badge badge-warn" title="Cuenta temporal de prueba (5 días)">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Abrir Asistente Plaggo MIP">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
               <span>Asistente MIP</span>
