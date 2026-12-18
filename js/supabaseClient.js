@@ -397,3 +397,94 @@ export async function superAdminUpdateSettings(settings) {
   if (error) return { error: error.message || 'No se pudo guardar la configuración global.' };
   return { ok: true, data };
 }
+
+export async function submitPaymentProof({
+  tenantId,
+  amount,
+  currencyCode = 'MXN',
+  paymentMethod = 'Transferencia SPEI',
+  reference = '',
+  notes = '',
+  file = null,
+  notifyEmail = 'vegocdp@gmail.com'
+}) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  if (!file) return { error: 'Selecciona la foto o PDF de tu comprobante de pago.' };
+
+  const up = await uploadCloudFile(tenantId, 'payment-proofs', file);
+  if (up?.error) {
+    return { error: up.error.message || 'No se pudo subir el archivo del comprobante.' };
+  }
+
+  const { data, error } = await sb.rpc('submit_payment_proof', {
+    p_amount: Number(amount || 0),
+    p_currency_code: currencyCode || 'MXN',
+    p_payment_method: paymentMethod || 'Transferencia SPEI',
+    p_reference: reference || '',
+    p_notes: notes || '',
+    p_file_path: up.path || '',
+    p_file_name: file.name || 'comprobante',
+    p_file_mime: file.type || ''
+  });
+
+  if (error) {
+    return { error: error.message || 'No se pudo registrar el comprobante en la nube.' };
+  }
+
+  // Notificar automáticamente por correo al dueño de Plaggo MIP
+  if (notifyEmail) {
+    const companyName = data?.tenant_name || 'Empresa Plaggo MIP';
+    const sender = data?.submitter_name || 'Cliente';
+    const senderMail = data?.submitter_email || '';
+    await sendCloudEmail({
+      to: notifyEmail,
+      subject: `Nuevo comprobante de pago — ${companyName} (${Number(amount || 0).toFixed(2)} ${currencyCode})`,
+      text: [
+        `Se recibió un nuevo comprobante de pago en Plaggo MIP (https://plaggo.app):`,
+        ``,
+        `Empresa: ${companyName}`,
+        `Usuario: ${sender}${senderMail ? ` (${senderMail})` : ''}`,
+        `Monto: ${Number(amount || 0).toFixed(2)} ${currencyCode}`,
+        `Método: ${paymentMethod}`,
+        `Referencia: ${reference || 'Sin referencia'}`,
+        `Archivo adjunto en nube: ${file.name}`,
+        notes ? `Notas: ${notes}` : '',
+        ``,
+        `Ingresa a https://plaggo.app -> Súper Admin -> Comprobantes para ver el archivo y aprobar +30 días en 1 clic.`
+      ].filter(Boolean).join('\n'),
+      replyTo: senderMail || notifyEmail,
+      fromName: 'Plaggo MIP — Pagos'
+    });
+  }
+
+  return { ok: true, data };
+}
+
+export async function fetchMyPaymentProofs() {
+  const sb = getSupabase();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('get_my_payment_proofs');
+  if (error || !Array.isArray(data)) return [];
+  return data;
+}
+
+export async function superAdminReviewPaymentProof({
+  proofId,
+  decision,
+  daysAdded = 30,
+  amount = null,
+  reviewNotes = ''
+}) {
+  const sb = getSupabase();
+  if (!sb) return { error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_review_payment_proof', {
+    p_proof_id: proofId,
+    p_decision: decision,
+    p_days_added: Number(daysAdded ?? 30),
+    p_amount: amount === null || amount === '' ? null : Number(amount),
+    p_review_notes: reviewNotes || ''
+  });
+  if (error) return { error: error.message || 'No se pudo revisar el comprobante.' };
+  return { ok: true, data };
+}

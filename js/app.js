@@ -1,5 +1,5 @@
 import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
-import { showToast } from './components/modal.js';
+import { closeModal, openModal, showToast } from './components/modal.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -16,7 +16,7 @@ import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
-import { signInCloud, signUpCloud } from './supabaseClient.js';
+import { fetchMyPaymentProofs, signInCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
@@ -42,6 +42,117 @@ let routeParams = {};
 let mobileSidebarOpen = false;
 let searchQuery = '';
 let dismissedAnnouncementText = '';
+let myPaymentProofs = [];
+let myPaymentProofsLoadedFor = '';
+
+function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
+  const sess = store.getState().session;
+  if (!sess?.isCloud) {
+    showToast('Inicia sesión en la nube (https://plaggo.app) para enviar tu comprobante.', 'warn');
+    return;
+  }
+  const defaultAmount = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 499);
+  const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
+  const payInstructions = String(platformSettings.payment_instructions || '').trim();
+  const supportEmail = platformSettings.support_email || 'vegocdp@gmail.com';
+
+  openModal({
+    title: 'Subir Comprobante de Pago',
+    size: 'md',
+    bodyHtml: `
+      ${payInstructions ? `
+        <div class="card" style="padding:10px 12px;margin-bottom:12px;background:var(--surface-alt);">
+          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">Datos para Transferencia / Depósito:</div>
+          <div class="text-xs" style="white-space:pre-line;line-height:1.45;">${escapeHtml(payInstructions)}</div>
+        </div>
+      ` : ''}
+      <form id="upload-proof-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Monto pagado *</label>
+            <input type="number" step="0.01" min="1" class="input" name="amount" required value="${defaultAmount}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Moneda</label>
+            <select class="select" name="currencyCode">
+              ${['MXN', 'USD', 'COP', 'CLP', 'PEN', 'ARS', 'GTQ', 'CRC', 'DOP', 'EUR'].map((c) => `<option value="${c}" ${c === defaultCurrency ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Método de pago</label>
+            <select class="select" name="paymentMethod">
+              <option value="Transferencia SPEI">Transferencia SPEI</option>
+              <option value="Depósito / Efectivo">Depósito / Efectivo</option>
+              <option value="Mercado Pago">Mercado Pago</option>
+              <option value="Stripe / Tarjeta">Stripe / Tarjeta</option>
+              <option value="Otro">Otro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Folio / Referencia *</label>
+            <input class="input mono" name="reference" required placeholder="Ej. SPEI-123456">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Foto o PDF del Comprobante *</label>
+          <input type="file" class="input" name="proofFile" id="proof-file-input" required accept="image/*,.pdf,application/pdf">
+          <span class="text-xs text-muted">Formatos aceptados: JPG, PNG o PDF (máx. 8 MB).</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas adicionales (opcional)</label>
+          <textarea class="textarea" name="notes" rows="2" placeholder="Nombre del titular que transfirió o comentario..."></textarea>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="submit-proof-btn">${icon('upload', 15)} Enviar Comprobante</button>
+    `,
+    onMount(modalEl) {
+      modalEl.querySelector('#submit-proof-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#upload-proof-form');
+        if (!form.reportValidity()) return;
+        const fileInp = modalEl.querySelector('#proof-file-input');
+        const file = fileInp?.files?.[0] || null;
+        if (!file) {
+          showToast('Selecciona la foto o PDF de tu comprobante.', 'warn');
+          return;
+        }
+        if (file.size > 8 * 1024 * 1024) {
+          showToast('El archivo supera 8 MB. Sube una imagen o PDF más ligero.', 'warn');
+          return;
+        }
+
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Subiendo y notificando...';
+
+        const fd = new FormData(form);
+        const res = await submitPaymentProof({
+          tenantId: sess.tenantId,
+          amount: Number(fd.get('amount') || 0),
+          currencyCode: String(fd.get('currencyCode') || 'MXN'),
+          paymentMethod: String(fd.get('paymentMethod') || 'Transferencia SPEI'),
+          reference: String(fd.get('reference') || ''),
+          notes: String(fd.get('notes') || ''),
+          file,
+          notifyEmail: supportEmail
+        });
+
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.innerHTML = `${icon('upload', 15)} Enviar Comprobante`;
+          showToast(res.error || 'No se pudo enviar el comprobante.', 'danger');
+          return;
+        }
+
+        closeModal();
+        showToast('Comprobante enviado correctamente. Se notificó al administrador de Plaggo MIP.', 'ok', 5000);
+        if (typeof onSubmitted === 'function') onSubmitted();
+      });
+    }
+  });
+}
 
 function navigate(route, params = {}) {
   const state = store.getState();
@@ -482,14 +593,35 @@ function renderApp() {
       waMsg = `Hola, venció mi mensualidad en Plaggo MIP (${companyName}) y quiero renovar mi acceso.`;
     }
 
+    const latestProof = myPaymentProofs[0] || null;
+    if (state.session?.isCloud && myPaymentProofsLoadedFor !== state.session.tenantId) {
+      myPaymentProofsLoadedFor = state.session.tenantId;
+      fetchMyPaymentProofs().then((list) => {
+        myPaymentProofs = list;
+        if (list.length > 0 && store.getTrialStatus().isExpired) renderApp();
+      });
+    }
+
     root.innerHTML = `
       <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
-        <div class="card view-enter" style="width:100%;max-width:500px;padding:28px;text-align:center;">
+        <div class="card view-enter" style="width:100%;max-width:520px;padding:28px;text-align:center;">
           <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo" style="margin:0 auto 10px;">
           <div class="brand-slogan brand-slogan-lg" style="margin-bottom:14px;">El cerebro digital de tu empresa MIP.</div>
           <span class="badge ${trial.blockReason === 'maintenance' ? 'badge-warn' : 'badge-danger'}" style="margin-bottom:12px;">${escapeHtml(badgeLabel)}</span>
           <h2 style="margin:6px 0 8px;">${escapeHtml(heading)}</h2>
           <p class="text-sm text-secondary" style="margin-bottom:14px;">${desc}</p>
+
+          ${showPaymentBlock && latestProof ? `
+            <div class="alert ${latestProof.status === 'pending' ? 'alert-info' : latestProof.status === 'rejected' ? 'alert-danger' : 'alert-ok'}" style="text-align:left;margin-bottom:14px;">
+              <div class="text-xs">
+                ${latestProof.status === 'pending'
+                  ? `<strong>Comprobante en revisión:</strong> Enviaste ${escapeHtml(latestProof.file_name || 'archivo')} (Ref: ${escapeHtml(latestProof.reference || '—')}). En cuanto se apruebe, presiona <em>"Ya pagué · Verificar acceso"</em>.`
+                  : latestProof.status === 'rejected'
+                    ? `<strong>Último comprobante rechazado:</strong> ${escapeHtml(latestProof.review_notes || 'Verifica el archivo o referencia y vuelve a enviarlo.')}`
+                    : `<strong>Último comprobante aprobado:</strong> ${escapeHtml(latestProof.file_name || '')}`}
+              </div>
+            </div>
+          ` : ''}
 
           ${showPaymentBlock && priceText ? `
             <div style="margin-bottom:14px;">
@@ -505,9 +637,10 @@ function renderApp() {
           ` : ''}
 
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
-            ${showPaymentBlock && payUrl ? `<a class="btn btn-ok" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener">${icon('credit-card', 15)} Pagar Suscripción Online</a>` : ''}
-            <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} ${showPaymentBlock ? 'Enviar Comprobante / WhatsApp' : 'Contactar Soporte'}</a>
-            ${supportEmail ? `<a class="btn btn-primary" href="mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(`Activar licencia Plaggo MIP — ${companyName}`)}">Correo</a>` : ''}
+            ${showPaymentBlock ? `<button type="button" class="btn btn-primary" id="trial-upload-proof-btn">${icon('upload', 15)} Subir Comprobante de Pago</button>` : ''}
+            ${showPaymentBlock && payUrl ? `<a class="btn btn-ok" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener">${icon('credit-card', 15)} Pagar Online</a>` : ''}
+            <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} WhatsApp</a>
+            ${supportEmail ? `<a class="btn" href="mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(`Activar licencia Plaggo MIP — ${companyName}`)}">Correo</a>` : ''}
           </div>
 
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
@@ -517,6 +650,12 @@ function renderApp() {
         </div>
       </div>
     `;
+    root.querySelector('#trial-upload-proof-btn')?.addEventListener('click', () => {
+      openUploadPaymentProofModal(tenant, platformSettings, async () => {
+        myPaymentProofs = await fetchMyPaymentProofs();
+        renderApp();
+      });
+    });
     root.querySelector('#trial-recheck-btn')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
@@ -634,8 +773,8 @@ function renderApp() {
 
           <div class="topbar-right">
             ${isSuperAdmin ? `<button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>` : ''}
-            ${trial.isTrial ? `<span class="badge badge-warn" title="Cuenta temporal de prueba">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
-            ${trial.isSubscription && trial.isExpiringSoon ? `<span class="badge badge-warn" title="Tu suscripción mensual vence pronto">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'}</span>` : ''}
+            ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
+            ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Abrir Asistente Plaggo MIP">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
               <span>Asistente MIP</span>
@@ -728,6 +867,11 @@ function renderApp() {
   });
 
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
+  root.querySelector('#topbar-upload-proof-btn')?.addEventListener('click', () => {
+    openUploadPaymentProofModal(tenant, platformSettings, async () => {
+      myPaymentProofs = await fetchMyPaymentProofs();
+    });
+  });
   root.querySelector('#logout-btn')?.addEventListener('click', () => {
     store.logout();
     loginError = '';

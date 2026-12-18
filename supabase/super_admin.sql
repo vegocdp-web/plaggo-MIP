@@ -56,13 +56,41 @@ create table if not exists public.subscription_payments (
 create index if not exists idx_subscription_payments_tenant
   on public.subscription_payments (tenant_id, paid_at desc);
 
+-- 4b. Comprobantes de pago subidos por clientes desde plaggo.app
+create table if not exists public.payment_proofs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  submitted_by uuid references auth.users(id) on delete set null,
+  submitter_name text not null default '',
+  submitter_email text not null default '',
+  amount numeric(12,2) not null default 0,
+  currency_code text not null default 'MXN',
+  payment_method text not null default 'Transferencia SPEI',
+  reference text not null default '',
+  notes text not null default '',
+  file_path text not null default '',
+  file_name text not null default '',
+  file_mime text not null default '',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  review_notes text not null default '',
+  days_added integer not null default 30,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references auth.users(id) on delete set null
+);
+
+create index if not exists idx_payment_proofs_lookup
+  on public.payment_proofs (status, created_at desc);
+
 -- 5. Permisos base de tablas
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.tenants, public.profiles, public.tenant_records to authenticated;
+grant select, insert on public.payment_proofs to authenticated;
 grant select on public.platform_settings to anon, authenticated;
 
 alter table public.platform_settings enable row level security;
 alter table public.subscription_payments enable row level security;
+alter table public.payment_proofs enable row level security;
 
 -- 6. Funciones auxiliares de seguridad
 create or replace function public.is_super_admin()
@@ -169,6 +197,35 @@ create policy "platform_settings_super_admin_write" on public.platform_settings
 drop policy if exists "subscription_payments_super_admin_all" on public.subscription_payments;
 create policy "subscription_payments_super_admin_all" on public.subscription_payments
   for all using (public.is_super_admin()) with check (public.is_super_admin());
+
+drop policy if exists "payment_proofs_select_own_or_sa" on public.payment_proofs;
+create policy "payment_proofs_select_own_or_sa" on public.payment_proofs
+  for select using (
+    tenant_id = public.current_tenant_id()
+    or public.is_super_admin()
+  );
+
+drop policy if exists "payment_proofs_insert_own" on public.payment_proofs;
+create policy "payment_proofs_insert_own" on public.payment_proofs
+  for insert with check (
+    tenant_id = public.current_tenant_id()
+  );
+
+drop policy if exists "payment_proofs_super_admin_update" on public.payment_proofs;
+create policy "payment_proofs_super_admin_update" on public.payment_proofs
+  for update using (public.is_super_admin()) with check (public.is_super_admin());
+
+drop policy if exists "payment_proofs_super_admin_delete" on public.payment_proofs;
+create policy "payment_proofs_super_admin_delete" on public.payment_proofs
+  for delete using (public.is_super_admin());
+
+drop policy if exists "plaggo_files_super_admin_read" on storage.objects;
+create policy "plaggo_files_super_admin_read" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'plaggo-files'
+    and public.is_super_admin()
+  );
 
 drop policy if exists "records_all_same_tenant" on public.tenant_records;
 create policy "records_all_same_tenant" on public.tenant_records
@@ -397,6 +454,39 @@ begin
     'settings', coalesce(v_settings, '{}'::jsonb),
     'tenants', v_tenants,
     'payments', v_payments,
+    'proofs', coalesce((
+      select jsonb_agg(proof_row order by (status = 'pending') desc, created_at desc)
+      from (
+        select
+          pp.status,
+          pp.created_at,
+          jsonb_build_object(
+            'id', pp.id,
+            'tenant_id', pp.tenant_id,
+            'tenant_name', coalesce(t.name, 'Empresa'),
+            'tenant_plan_status', coalesce(t.plan_status, 'trial'),
+            'submitter_name', pp.submitter_name,
+            'submitter_email', pp.submitter_email,
+            'amount', pp.amount,
+            'currency_code', pp.currency_code,
+            'payment_method', pp.payment_method,
+            'reference', pp.reference,
+            'notes', pp.notes,
+            'file_path', pp.file_path,
+            'file_name', pp.file_name,
+            'file_mime', pp.file_mime,
+            'status', pp.status,
+            'review_notes', pp.review_notes,
+            'days_added', pp.days_added,
+            'created_at', pp.created_at,
+            'reviewed_at', pp.reviewed_at
+          ) as proof_row
+        from public.payment_proofs pp
+        left join public.tenants t on t.id = pp.tenant_id
+        order by (pp.status = 'pending') desc, pp.created_at desc
+        limit 150
+      ) sub_pr
+    ), '[]'::jsonb),
     'server_time', now()
   );
 end;
@@ -717,6 +807,191 @@ begin
 end;
 $$;
 
+-- 17b. RPC para que un cliente suba su comprobante de pago (incluso si su cuenta ya venció)
+create or replace function public.submit_payment_proof(
+  p_amount numeric,
+  p_currency_code text default 'MXN',
+  p_payment_method text default 'Transferencia SPEI',
+  p_reference text default '',
+  p_notes text default '',
+  p_file_path text default '',
+  p_file_name text default '',
+  p_file_mime text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_tenant_id uuid;
+  v_tenant_name text;
+  v_name text;
+  v_email text;
+  v_proof_id uuid;
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión para enviar un comprobante.';
+  end if;
+
+  select p.tenant_id, p.full_name, coalesce(p.email, u.email, ''), t.name
+  into v_tenant_id, v_name, v_email, v_tenant_name
+  from public.profiles p
+  join public.tenants t on t.id = p.tenant_id
+  left join auth.users u on u.id = p.id
+  where p.id = v_uid
+  limit 1;
+
+  if v_tenant_id is null then
+    raise exception 'No se encontró la empresa asociada a tu usuario.';
+  end if;
+
+  insert into public.payment_proofs (
+    tenant_id, submitted_by, submitter_name, submitter_email,
+    amount, currency_code, payment_method, reference, notes,
+    file_path, file_name, file_mime, status
+  )
+  values (
+    v_tenant_id,
+    v_uid,
+    coalesce(v_name, 'Usuario'),
+    coalesce(v_email, ''),
+    greatest(0, coalesce(p_amount, 0)),
+    coalesce(nullif(trim(p_currency_code), ''), 'MXN'),
+    coalesce(nullif(trim(p_payment_method), ''), 'Transferencia SPEI'),
+    coalesce(trim(p_reference), ''),
+    coalesce(trim(p_notes), ''),
+    coalesce(trim(p_file_path), ''),
+    coalesce(trim(p_file_name), ''),
+    coalesce(trim(p_file_mime), ''),
+    'pending'
+  )
+  returning id into v_proof_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'proof_id', v_proof_id,
+    'tenant_id', v_tenant_id,
+    'tenant_name', v_tenant_name,
+    'submitter_name', v_name,
+    'submitter_email', v_email
+  );
+end;
+$$;
+
+-- 17c. RPC para que el cliente consulte sus últimos comprobantes enviados
+create or replace function public.get_my_payment_proofs()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (
+      select jsonb_agg(jsonb_build_object(
+        'id', pp.id,
+        'amount', pp.amount,
+        'currency_code', pp.currency_code,
+        'payment_method', pp.payment_method,
+        'reference', pp.reference,
+        'file_name', pp.file_name,
+        'status', pp.status,
+        'review_notes', pp.review_notes,
+        'days_added', pp.days_added,
+        'created_at', pp.created_at,
+        'reviewed_at', pp.reviewed_at
+      ) order by pp.created_at desc)
+      from (
+        select *
+        from public.payment_proofs
+        where tenant_id = public.current_tenant_id()
+        order by created_at desc
+        limit 10
+      ) pp
+    ),
+    '[]'::jsonb
+  );
+$$;
+
+-- 17d. RPC para que el Súper Admin apruebe o rechace un comprobante
+create or replace function public.super_admin_review_payment_proof(
+  p_proof_id uuid,
+  p_decision text,
+  p_days_added integer default 30,
+  p_amount numeric default null,
+  p_review_notes text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_proof public.payment_proofs%rowtype;
+  v_final_amount numeric;
+  v_pay_res jsonb;
+begin
+  if not public.is_super_admin() then
+    raise exception 'Acceso denegado: solo Súper Admin';
+  end if;
+
+  if p_decision not in ('approved', 'rejected') then
+    raise exception 'Decisión inválida: usa approved o rejected';
+  end if;
+
+  select * into v_proof from public.payment_proofs where id = p_proof_id;
+  if not found then
+    raise exception 'Comprobante no encontrado';
+  end if;
+
+  if v_proof.status <> 'pending' then
+    raise exception 'Este comprobante ya fue revisado anteriormente.';
+  end if;
+
+  if p_decision = 'rejected' then
+    update public.payment_proofs
+    set status = 'rejected',
+        review_notes = coalesce(trim(p_review_notes), ''),
+        reviewed_at = now(),
+        reviewed_by = auth.uid()
+    where id = p_proof_id;
+
+    return jsonb_build_object('ok', true, 'decision', 'rejected', 'proof_id', p_proof_id);
+  end if;
+
+  v_final_amount := greatest(0, coalesce(p_amount, v_proof.amount, 0));
+
+  v_pay_res := public.super_admin_record_payment(
+    v_proof.tenant_id,
+    v_final_amount,
+    v_proof.currency_code,
+    v_proof.payment_method,
+    v_proof.reference,
+    coalesce(p_days_added, 30),
+    coalesce(nullif(trim(p_review_notes), ''), 'Comprobante aprobado (' || coalesce(nullif(v_proof.file_name, ''), 'sin archivo') || ')'),
+    case when coalesce(p_days_added, 30) <= 0 then 'Vitalicio / Indefinido' else 'Mensual' end
+  );
+
+  update public.payment_proofs
+  set status = 'approved',
+      amount = v_final_amount,
+      days_added = coalesce(p_days_added, 30),
+      review_notes = coalesce(trim(p_review_notes), ''),
+      reviewed_at = now(),
+      reviewed_by = auth.uid()
+  where id = p_proof_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'decision', 'approved',
+    'proof_id', p_proof_id,
+    'payment', v_pay_res
+  );
+end;
+$$;
+
 -- 18. Permisos de ejecución de todas las funciones RPC
 grant execute on function public.is_super_admin() to authenticated;
 grant execute on function public.is_tenant_access_allowed(uuid) to authenticated;
@@ -729,6 +1004,9 @@ grant execute on function public.super_admin_quick_action(uuid, text, integer, t
 grant execute on function public.super_admin_toggle_user(uuid, boolean) to authenticated;
 grant execute on function public.super_admin_delete_tenant(uuid) to authenticated;
 grant execute on function public.super_admin_update_settings(boolean, integer, numeric, text, text, text, text, text, text, boolean) to authenticated;
+grant execute on function public.submit_payment_proof(numeric, text, text, text, text, text, text, text) to authenticated;
+grant execute on function public.get_my_payment_proofs() to authenticated;
+grant execute on function public.super_admin_review_payment_proof(uuid, text, integer, numeric, text) to authenticated;
 
 -- 19. Promover automáticamente al dueño de Plaggo MIP (Vego CDP / vegocdp@gmail.com) como Súper Admin
 update public.profiles

@@ -4,10 +4,12 @@ import { store } from '../store.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   fetchSuperAdminDashboard,
+  getCloudFileUrl,
   sendCloudEmail,
   superAdminDeleteTenant,
   superAdminQuickAction,
   superAdminRecordPayment,
+  superAdminReviewPaymentProof,
   superAdminToggleUser,
   superAdminUpdateSettings,
   superAdminUpdateTenant
@@ -136,8 +138,136 @@ function buildLocalPreviewData() {
       total_paid: 0,
       payments_count: 0
     })),
-    payments: []
+    payments: [],
+    proofs: []
   };
+}
+
+function openReviewProofModal(proof, onDone) {
+  const isPending = proof.status === 'pending';
+  const isPdf = /pdf/i.test(proof.file_mime || '') || /\.pdf$/i.test(proof.file_name || '');
+
+  openModal({
+    title: `Comprobante de Pago — ${proof.tenant_name}`,
+    size: 'lg',
+    bodyHtml: `
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card" style="padding:12px;background:var(--surface-alt);">
+          <div class="text-xs text-muted">Empresa / Usuario</div>
+          <div class="fw-700">${escapeHtml(proof.tenant_name)}</div>
+          <div class="text-xs text-secondary">${escapeHtml(proof.submitter_name)} (${escapeHtml(proof.submitter_email || '—')})</div>
+          <div class="text-xs text-muted" style="margin-top:6px;">Enviado: ${escapeHtml(formatDateTime(proof.created_at))}</div>
+        </div>
+        <div class="card" style="padding:12px;background:var(--surface-alt);">
+          <div class="text-xs text-muted">Datos reportados</div>
+          <div class="fw-700 text-ok" style="font-size:16px;">${escapeHtml(fmtAmount(proof.amount, proof.currency_code || 'MXN'))}</div>
+          <div class="text-xs">${escapeHtml(proof.payment_method)} · Ref: <span class="mono">${escapeHtml(proof.reference || '—')}</span></div>
+          ${proof.notes ? `<div class="text-xs text-secondary" style="margin-top:4px;">Nota: ${escapeHtml(proof.notes)}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px;margin-bottom:14px;text-align:center;background:#f8fafc;">
+        <div class="text-xs fw-600 text-muted" style="margin-bottom:8px;">Archivo adjunto: ${escapeHtml(proof.file_name || 'comprobante')}</div>
+        <div id="sa-proof-preview-host" class="text-sm text-muted" style="padding:16px;">Cargando vista previa segura...</div>
+      </div>
+
+      ${isPending ? `
+        <form id="sa-review-proof-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Monto a registrar *</label>
+              <input type="number" step="0.01" min="0" class="input" name="amount" required value="${Number(proof.amount || 0)}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Días de acceso a sumar *</label>
+              <select class="select" name="daysAdded">
+                <option value="30" selected>+30 días (Mensual)</option>
+                <option value="60">+60 días (Bimestral)</option>
+                <option value="90">+90 días (Trimestral)</option>
+                <option value="180">+180 días (Semestral)</option>
+                <option value="365">+365 días (Anual)</option>
+                <option value="0">Sin vencimiento (Vitalicio)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nota de revisión (si rechazas, el cliente verá este motivo)</label>
+            <input class="input" name="reviewNotes" placeholder="Ej. Transferencia verificada en BBVA / o Comprobante ilegible">
+          </div>
+        </form>
+      ` : `
+        <div class="alert ${proof.status === 'approved' ? 'alert-ok' : 'alert-danger'}">
+          <div class="text-sm">
+            <strong>Estado:</strong> ${proof.status === 'approved' ? `Aprobado (+${proof.days_added} días)` : 'Rechazado'}
+            ${proof.reviewed_at ? ` · ${escapeHtml(formatDateTime(proof.reviewed_at))}` : ''}
+            ${proof.review_notes ? `<div class="text-xs" style="margin-top:4px;">${escapeHtml(proof.review_notes)}</div>` : ''}
+          </div>
+        </div>
+      `}
+    `,
+    footerHtml: isPending ? `
+      <button type="button" class="btn" data-modal-close>Cerrar</button>
+      <button type="button" class="btn btn-danger" id="sa-proof-reject-btn">${icon('x', 15)} Rechazar</button>
+      <button type="button" class="btn btn-ok" id="sa-proof-approve-btn">${icon('check', 15)} Aprobar y Activar</button>
+    ` : `<button type="button" class="btn btn-primary" data-modal-close>Cerrar</button>`,
+    async onMount(modalEl) {
+      const host = modalEl.querySelector('#sa-proof-preview-host');
+      if (host) {
+        if (!proof.file_path) {
+          host.innerHTML = '<span class="text-muted text-xs">No se adjuntó archivo.</span>';
+        } else {
+          const url = await getCloudFileUrl(proof.file_path, 600);
+          if (!url) {
+            host.innerHTML = '<span class="text-danger text-xs">No se pudo generar el enlace seguro del archivo.</span>';
+          } else if (isPdf) {
+            host.innerHTML = `
+              <iframe src="${escapeHtml(url)}" style="width:100%;height:340px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>
+              <div style="margin-top:8px;"><a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">${icon('download', 14)} Abrir / Descargar PDF</a></div>
+            `;
+          } else {
+            host.innerHTML = `
+              <img src="${escapeHtml(url)}" alt="Comprobante de pago" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid var(--border);object-fit:contain;background:#fff;">
+              <div style="margin-top:8px;"><a class="btn btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">${icon('download', 14)} Abrir imagen completa</a></div>
+            `;
+          }
+        }
+      }
+
+      if (!isPending) return;
+
+      const submitDecision = async (decision, btn) => {
+        if (dashboardCache?.isLocalPreview) {
+          showToast('Vista previa local: revisa comprobantes desde plaggo.app.', 'warn');
+          return;
+        }
+        const form = modalEl.querySelector('#sa-review-proof-form');
+        if (decision === 'approved' && !form.reportValidity()) return;
+        const fd = new FormData(form);
+        btn.disabled = true;
+        btn.textContent = decision === 'approved' ? 'Activando...' : 'Rechazando...';
+
+        const res = await superAdminReviewPaymentProof({
+          proofId: proof.id,
+          decision,
+          daysAdded: Number(fd.get('daysAdded') ?? 30),
+          amount: Number(fd.get('amount') ?? proof.amount ?? 0),
+          reviewNotes: String(fd.get('reviewNotes') || '')
+        });
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.textContent = decision === 'approved' ? 'Aprobar y Activar' : 'Rechazar';
+          showToast(res.error || 'No se pudo procesar la revisión.', 'danger');
+          return;
+        }
+        closeModal();
+        showToast(decision === 'approved' ? `Pago aprobado y suscripción activada para ${proof.tenant_name}.` : 'Comprobante rechazado.', decision === 'approved' ? 'ok' : 'info');
+        onDone();
+      };
+
+      modalEl.querySelector('#sa-proof-approve-btn')?.addEventListener('click', (e) => submitDecision('approved', e.currentTarget));
+      modalEl.querySelector('#sa-proof-reject-btn')?.addEventListener('click', (e) => submitDecision('rejected', e.currentTarget));
+    }
+  });
 }
 
 function downloadCsv(filename, headers, rows) {
@@ -678,6 +808,8 @@ function drawSuperAdmin(container) {
   const settings = { ...DEFAULT_PLATFORM_SETTINGS, ...(data.settings || {}) };
   const tenants = Array.isArray(data.tenants) ? data.tenants : [];
   const payments = Array.isArray(data.payments) ? data.payments : [];
+  const proofs = Array.isArray(data.proofs) ? data.proofs : [];
+  const pendingProofsCount = proofs.filter((p) => p.status === 'pending').length;
 
   // Métricas globales
   const enriched = tenants.map((t) => ({ ...t, _status: getTenantComputedStatus(t), _contact: getPrimaryContact(t) }));
@@ -747,6 +879,13 @@ function drawSuperAdmin(container) {
       </div>
     </div>
 
+    ${pendingProofsCount > 0 ? `
+      <div class="alert alert-warn" style="margin-bottom:12px;">
+        <div><strong>${icon('upload', 15)} Tienes ${pendingProofsCount} comprobante${pendingProofsCount === 1 ? '' : 's'} de pago por revisar:</strong> Un usuario subió su comprobante desde plaggo.app esperando activación.</div>
+        <button type="button" class="btn btn-primary btn-sm" data-sa-jump-proofs>Revisar Ahora</button>
+      </div>
+    ` : ''}
+
     ${settings.maintenance_mode ? `
       <div class="alert alert-danger" style="margin-bottom:12px;">
         <div><strong>Modo Mantenimiento ACTIVO:</strong> Todas las empresas clientes tienen el acceso pausado. Solo tú como Súper Admin puedes entrar.</div>
@@ -804,6 +943,9 @@ function drawSuperAdmin(container) {
     <div class="tabs">
       <button type="button" class="tab-btn ${activeTab === 'tenants' ? 'active' : ''}" data-sa-tab="tenants">
         ${icon('building', 14)} Empresas (${totalTenants})
+      </button>
+      <button type="button" class="tab-btn ${activeTab === 'proofs' ? 'active' : ''}" data-sa-tab="proofs">
+        ${icon('upload', 14)} Comprobantes ${pendingProofsCount > 0 ? `<span class="badge badge-warn">${pendingProofsCount} nuevo${pendingProofsCount === 1 ? '' : 's'}</span>` : `(${proofs.length})`}
       </button>
       <button type="button" class="tab-btn ${activeTab === 'payments' ? 'active' : ''}" data-sa-tab="payments">
         ${icon('credit-card', 14)} Pagos y Finanzas (${payments.length})
@@ -912,6 +1054,62 @@ function drawSuperAdmin(container) {
                   </tr>
                 `;
               }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : activeTab === 'proofs' ? `
+      <div class="card" style="padding:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+          <div>
+            <h3 style="margin:0;">Comprobantes de Pago Recibidos</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">Revisa la foto o PDF que subió el cliente y aprueba sus +30 días en 1 clic.</p>
+          </div>
+          <span class="badge ${pendingProofsCount > 0 ? 'badge-warn' : 'badge-ok'}">${pendingProofsCount} pendiente${pendingProofsCount === 1 ? '' : 's'}</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Empresa / Usuario</th>
+                <th>Monto</th>
+                <th>Método / Referencia</th>
+                <th>Archivo</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${proofs.length === 0 ? `
+                <tr><td colspan="7" class="text-muted text-sm" style="text-align:center;padding:24px;">Aún ningún cliente ha subido comprobantes desde plaggo.app.</td></tr>
+              ` : proofs.map((pr) => `
+                <tr>
+                  <td class="text-sm">${escapeHtml(formatDateTime(pr.created_at))}</td>
+                  <td>
+                    <div class="fw-700">${escapeHtml(pr.tenant_name)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(pr.submitter_name)} · ${escapeHtml(pr.submitter_email || '—')}</div>
+                  </td>
+                  <td class="fw-700 tabular">${escapeHtml(fmtAmount(pr.amount, pr.currency_code || 'MXN'))}</td>
+                  <td>
+                    <div class="text-sm">${escapeHtml(pr.payment_method)}</div>
+                    <div class="mono text-xs text-muted">Ref: ${escapeHtml(pr.reference || '—')}</div>
+                  </td>
+                  <td class="text-xs">${escapeHtml(pr.file_name || 'Sin archivo')}</td>
+                  <td>
+                    <span class="badge ${pr.status === 'pending' ? 'badge-warn' : pr.status === 'approved' ? 'badge-ok' : 'badge-danger'}">
+                      ${pr.status === 'pending' ? 'Pendiente' : pr.status === 'approved' ? `Aprobado (+${pr.days_added}d)` : 'Rechazado'}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="sa-action-row">
+                      <button type="button" class="btn btn-sm ${pr.status === 'pending' ? 'btn-primary' : ''}" data-sa-review-proof="${escapeHtml(pr.id)}">
+                        ${icon('eye', 13)} ${pr.status === 'pending' ? 'Ver y Revisar' : 'Ver'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
             </tbody>
           </table>
         </div>
@@ -1128,6 +1326,20 @@ function drawSuperAdmin(container) {
     btn.addEventListener('click', () => {
       activeTab = 'settings';
       drawSuperAdmin(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-jump-proofs]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = 'proofs';
+      drawSuperAdmin(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-review-proof]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const proof = proofs.find((p) => p.id === btn.dataset.saReviewProof);
+      if (proof) openReviewProofModal(proof, () => refreshDashboard(container));
     });
   });
 
