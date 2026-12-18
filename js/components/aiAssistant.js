@@ -627,8 +627,8 @@ function renderAssistant() {
           <div style="display:flex;align-items:center;gap:9px;min-width:0;">
             <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="ai-header-logo">
             <div style="min-width:0;">
-              <div class="ai-title">Asistente Plaggo MIP</div>
-              <div class="ai-subtitle">En: ${escapeHtml(routeLabel)} · ${isTech ? 'Técnico' : 'Admin'}</div>
+              <div class="ai-title">Asistente Plaggo MIP · IA</div>
+              <div class="ai-subtitle">IA para Plaggo MIP y Manejo Integral de Plagas</div>
             </div>
           </div>
           <div style="display:flex;gap:4px;">
@@ -669,10 +669,10 @@ function renderAssistant() {
         </div>
 
         <form class="ai-input-row" id="ai-chat-form">
-          <input type="text" class="input ai-input" id="ai-chat-input" placeholder="Pregunta sobre Plaggo MIP o plagas..." autocomplete="off">
+          <input type="text" class="input ai-input" id="ai-chat-input" placeholder="Consulta sobre Plaggo MIP o Manejo Integral de Plagas..." autocomplete="off">
           <button type="submit" class="btn btn-sm btn-primary" title="Enviar">${icon('arrow-right', 15)}</button>
         </form>
-        <div class="ai-footer-note">Solo responde temas de Plaggo MIP y Manejo Integrado de Plagas</div>
+        <div class="ai-footer-note">IA especializada en Plaggo MIP y Manejo Integral de Plagas · Con búsqueda web</div>
       </div>
     </div>
   ` : '';

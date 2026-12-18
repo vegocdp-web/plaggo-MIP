@@ -781,9 +781,9 @@ function renderApp() {
             ${isSuperAdmin ? `<button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>` : ''}
             ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
-            <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Abrir Asistente Plaggo MIP">
+            <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Asistente IA para Plaggo MIP y Manejo Integral de Plagas">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
-              <span>Asistente MIP</span>
+              <span>Asistente MIP · IA</span>
             </button>
             <button type="button" class="conn-pill ${offline ? 'offline' : ''}" id="toggle-offline-btn" title="Clic para probar modo sin conexión">
               <span class="conn-dot"></span>
