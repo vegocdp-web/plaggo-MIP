@@ -55,6 +55,8 @@
 html, body {
   margin: 0;
   padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -1800,7 +1802,7 @@ table.table {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .kpi-banner,
   .grid-4 {
     grid-template-columns: 1fr;
@@ -1812,6 +1814,75 @@ table.table {
 
   .doc-sigs {
     grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .topbar-right {
+    justify-content: space-between;
+  }
+
+  .global-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .page-header {
+    gap: 10px;
+  }
+
+  .page-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .dash-header-divider {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    width: 100%;
+  }
+
+  .filter-bar .input,
+  .filter-bar .select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .input, .select, .textarea {
+    font-size: 16px;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal {
+    max-height: 92dvh;
+  }
+
+  .ai-widget {
+    top: auto;
+    bottom: 12px;
+    left: 10px;
+    right: 10px;
+    align-items: stretch;
+  }
+
+  .ai-panel {
+    width: 100%;
+    height: min(76dvh, 520px);
   }
 }
 
