@@ -258,7 +258,11 @@ export async function invokePlaggoAi({ message, history = [], context = {} }) {
     });
     if (error) return { error: error.message || 'Edge Function no disponible' };
     if (data?.error) return { error: data.error };
-    return { text: data?.text || '', provider: data?.provider || 'gemini' };
+    return {
+      text: data?.text || '',
+      sources: Array.isArray(data?.sources) ? data.sources : [],
+      provider: data?.provider || 'gemini'
+    };
   } catch (err) {
     return { error: err?.message || 'Error de red' };
   }

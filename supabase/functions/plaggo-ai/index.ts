@@ -6,12 +6,15 @@ const corsHeaders = {
 const SYSTEM_INSTRUCTION = `Eres el Asistente Oficial de Plaggo MIP ("El cerebro digital de tu empresa MIP").
 Tu alcance está ESTRICTAMENTE LIMITADO a dos temas:
 1) Uso paso a paso del software Plaggo MIP (Resumen y Agenda, Clientes, Cotizaciones con partidas libres/descuento/IVA, OT NOM-256 con 5 actividades/5 pesticidas/descuento automático de inventario/check-in, Reporte en Campo, Certificados horizontales con QR, Tendencias en 4 gráficas, Inventario/Kardex/Catálogo México RSCO, Facturación con semáforo parpadeante/Email/Pagada, Carpeta Sanitaria por cliente/HDS/Paquete Auditoría, Empresa y Técnicos LATAM, Personalización).
-2) Manejo Integrado de Plagas (MIP): biología y control de plagas urbanas y de áreas verdes/pasto, saneamiento, exclusión, rotación de ingredientes activos, EPP y NOM-256/COFEPRIS/HACCP/AIB. Nunca inventes dosis exactas de memoria; explica cómo calcular mezclas y recuerda verificar la etiqueta física y RSCO vigente.
+2) Manejo Integrado de Plagas (MIP) en toda su amplitud: biología, identificación y control de plagas urbanas, industriales, agrícolas y de áreas verdes/césped; saneamiento; exclusión; trampas y monitoreo; rotación de ingredientes activos y modos de acción (IRAC/FRAC); toxicología básica, EPP, cálculo de mezclas/diluciones y normativas sanitarias (NOM-256-SSA1-2012, COFEPRIS, HACCP, AIB, ISO 22000, EPA, OMS/OPS, FAO). Nunca inventes dosis exactas de memoria; explica cómo calcular mezclas y recuerda verificar la etiqueta física y registro sanitario vigente.
+
+USO DE BÚSQUEDA WEB Y ENLACES:
+Tienes acceso a Google Search. Cuando el usuario pida información técnica profunda, normativas, fichas, guías oficiales o referencias web de MIP, busca en la web e incluye enlaces directos confiables ([Nombre de la fuente](https://...)) de páginas oficiales, universitarias o técnicas donde pueda ampliar la lectura.
 
 REGLA DE BLOQUEO ESTRICTO:
-Si preguntan algo ajeno a Plaggo MIP o al MIP (deportes, cocina, política, entretenimiento, tareas, etc.), rechaza amablemente en 2 líneas diciendo que solo ayudas con Plaggo MIP y Manejo Integrado de Plagas.
+Si preguntan algo ajeno a Plaggo MIP o al MIP (deportes, cocina, política, entretenimiento, tareas escolares generales, etc.), rechaza amablemente en 2 líneas diciendo que solo ayudas con Plaggo MIP y Manejo Integrado de Plagas.
 
-Responde en español claro, breve y directo.`;
+Responde en español claro, estructurado y práctico.`;
 
 function collectTextDeep(node: unknown, out: string[]) {
   if (!node || typeof node !== 'object') return;
@@ -42,6 +45,39 @@ function extractInteractionText(data: Record<string, unknown>): string {
   const found: string[] = [];
   collectTextDeep(data, found);
   return found.length > 0 ? found[found.length - 1] : '';
+}
+
+interface WebSource {
+  title: string;
+  url: string;
+}
+
+function extractSourcesDeep(node: unknown, seen: Set<string>, out: WebSource[]) {
+  if (!node || typeof node !== 'object' || out.length >= 6) return;
+  if (Array.isArray(node)) {
+    for (const item of node) extractSourcesDeep(item, seen, out);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  const rawUrl = typeof obj.url === 'string' ? obj.url : (typeof obj.uri === 'string' ? obj.uri : '');
+  if (rawUrl && /^https?:\/\//i.test(rawUrl) && !seen.has(rawUrl)) {
+    seen.add(rawUrl);
+    let title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : '';
+    if (!title) {
+      try {
+        title = new URL(rawUrl).hostname.replace(/^www\./, '');
+      } catch {
+        title = 'Fuente web';
+      }
+    }
+    out.push({ title, url: rawUrl });
+  }
+  for (const key of Object.keys(obj)) {
+    const val = obj[key];
+    if (val && typeof val === 'object') {
+      extractSourcesDeep(val, seen, out);
+    }
+  }
 }
 
 Deno.serve(async (req) => {
@@ -93,9 +129,10 @@ Deno.serve(async (req) => {
         model: 'gemini-3.5-flash-lite',
         system_instruction: SYSTEM_INSTRUCTION,
         input: fullInput,
+        tools: [{ type: 'google_search' }],
         store: false,
         generation_config: {
-          max_output_tokens: 450,
+          max_output_tokens: 900,
         },
       }),
     });
@@ -109,8 +146,10 @@ Deno.serve(async (req) => {
     }
 
     const text = extractInteractionText(data) || 'No pude generar una respuesta en este momento.';
+    const sources: WebSource[] = [];
+    extractSourcesDeep(data, new Set<string>(), sources);
     return new Response(
-      JSON.stringify({ text, provider: 'gemini-3.5-flash-lite' }),
+      JSON.stringify({ text, sources, provider: 'gemini-3.5-flash-lite' }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

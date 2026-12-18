@@ -363,10 +363,31 @@ function normalize(str) {
 }
 
 function formatSimpleMarkdown(text) {
-  return escapeHtml(text)
+  const placeholders = [];
+  const keepLink = (label, url) => {
+    const safeUrl = /^https?:\/\//i.test(url) ? url : '#';
+    const token = `__LINK_TOKEN_${placeholders.length}__`;
+    placeholders.push(
+      `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;font-weight:600;word-break:break-word;">${escapeHtml(label)}</a>`
+    );
+    return token;
+  };
+
+  let raw = String(text || '');
+  // Enlaces Markdown [Texto](https://...)
+  raw = raw.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, (_, lbl, url) => keepLink(lbl, url));
+  // Enlaces sueltos https://...
+  raw = raw.replace(/(^|[\s(])(https?:\/\/[^\s<>()]+)/gi, (_, pre, url) => `${pre}${keepLink(url, url)}`);
+
+  let html = escapeHtml(raw)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`(.+?)`/g, '<code class="mono" style="background:var(--surface-alt);padding:1px 4px;border-radius:4px;">$1</code>')
     .replace(/\n/g, '<br>');
+
+  placeholders.forEach((anchorHtml, idx) => {
+    html = html.replace(`__LINK_TOKEN_${idx}__`, anchorHtml);
+  });
+  return html;
 }
 
 function findMatchingClient(normText, tenant) {
@@ -620,6 +641,15 @@ function renderAssistant() {
           ${messages.map((m, idx) => `
             <div class="ai-msg ai-msg-${m.role}">
               <div class="ai-bubble">${formatSimpleMarkdown(m.text)}</div>
+              ${Array.isArray(m.sources) && m.sources.length > 0 ? `
+                <div class="ai-actions" style="margin-top:2px;">
+                  ${m.sources.map((src) => `
+                    <a class="btn btn-sm" href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(src.url)}" style="font-size:11px;min-height:26px;padding:2px 8px;">
+                      ${icon('globe', 12)} ${escapeHtml(src.title || 'Fuente web')}
+                    </a>
+                  `).join('')}
+                </div>
+              ` : ''}
               ${Array.isArray(m.actions) && m.actions.length > 0 ? `
                 <div class="ai-actions">
                   ${m.actions.map((act, aIdx) => `
@@ -721,12 +751,12 @@ function renderAssistant() {
         inventorySample: tenant.inventory.slice(0, 6).map((i) => `${i.name} (${i.registryCode || 'sin RSCO'}, ${i.stock} ${i.unit})`).join('; ')
       }
     });
-    const timeoutCall = new Promise((resolve) => setTimeout(() => resolve({ error: 'timeout' }), 12000));
+    const timeoutCall = new Promise((resolve) => setTimeout(() => resolve({ error: 'timeout' }), 18000));
     const aiRes = await Promise.race([aiCall, timeoutCall]);
     isThinking = false;
 
     if (aiRes.text) {
-      messages.push({ role: 'assistant', text: aiRes.text, actions: [] });
+      messages.push({ role: 'assistant', text: aiRes.text, sources: aiRes.sources || [], actions: [] });
     } else {
       // Fallback automático al motor local si la Edge Function aún no está desplegada
       const fallback = generateAssistantReply(text);
