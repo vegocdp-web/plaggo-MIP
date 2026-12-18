@@ -114,15 +114,15 @@ let loginInfo = '';
 
 function renderLogin(root) {
   root.innerHTML = `
-    <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
-      <div class="card view-enter" style="width:100%;max-width:460px;padding:26px;">
+    <div class="login-shell">
+      <div class="card view-enter login-card">
         <div style="margin-bottom:18px;">
           <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo">
           <div class="brand-slogan brand-slogan-lg">El cerebro digital de tu empresa MIP.</div>
           <div class="text-xs text-muted" style="margin-top:4px;">Control de Plagas Profesional · LATAM</div>
         </div>
 
-        <div class="tabs" style="margin-bottom:16px;">
+        <div class="tabs login-tabs" style="margin-bottom:16px;">
           <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Entrar (Nube)</button>
           <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
           <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>

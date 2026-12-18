@@ -1036,6 +1036,24 @@ p {
   box-shadow: var(--shadow-sm);
   padding: 18px 20px;
   margin-bottom: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.login-shell {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 24px;
+  margin-bottom: 0;
 }
 
 .card-header {
@@ -1858,6 +1876,38 @@ table.table {
   .filter-bar .select {
     width: 100%;
     min-width: 0;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .login-shell {
+    padding: 10px;
+    align-items: flex-start;
+    padding-top: 20px;
+  }
+
+  .login-card {
+    padding: 16px;
+  }
+
+  .login-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: none;
+  }
+
+  .login-tabs .tab-btn {
+    border-radius: var(--radius-sm);
+    border-bottom: var(--frame-width) solid var(--frame-color);
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .btn {
+    white-space: normal;
+    text-align: center;
   }
 
   .input, .select, .textarea {
