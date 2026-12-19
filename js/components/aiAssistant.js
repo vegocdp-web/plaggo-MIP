@@ -604,7 +604,7 @@ function renderAssistant() {
   if (!host) return;
 
   const state = store.getState();
-  if (!state.session || window.location.hash.startsWith('#verify=')) {
+  if (!state.session || window.location.hash.startsWith('#verify=') || window.location.hash.startsWith('#portal=')) {
     host.innerHTML = '';
     return;
   }

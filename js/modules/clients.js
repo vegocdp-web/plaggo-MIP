@@ -5,6 +5,7 @@ import { renderQRCodeSVG } from '../qr.js';
 import { INTERNATIONAL_STANDARDS } from '../regions.js';
 import { store } from '../store.js';
 import { addDaysISO, escapeHtml, formatDate, formatMoney, todayISO } from '../utils.js';
+import { renderClientPortalConfigTab } from './clientPortal.js';
 
 let searchTerm = '';
 let contractFilter = 'Todos';
@@ -323,6 +324,7 @@ export function renderClients(container, { navigate, params = {} }) {
           <button class="tab-btn ${detailTab === 'croquis' ? 'active' : ''}" data-tab="croquis">${icon('map', 14)} Croquis de Dispositivos</button>
           <button class="tab-btn ${detailTab === 'history' ? 'active' : ''}" data-tab="history">Expediente (${clientQuotes.length + clientWOs.length + clientCerts.length})</button>
           <button class="tab-btn ${detailTab === 'billing' ? 'active' : ''}" data-tab="billing">Estado de Cuenta (${clientInvoices.length})</button>
+          <button class="tab-btn ${detailTab === 'portal' ? 'active' : ''}" data-tab="portal">${icon('globe', 14)} Portal Cliente</button>
         </div>
 
         ${detailTab === 'address' ? `
@@ -477,6 +479,7 @@ export function renderClients(container, { navigate, params = {} }) {
             </div>
           </div>
         ` : ''}
+        ${detailTab === 'portal' ? `<div id="client-portal-config-host"></div>` : ''}
       `;
 
       container.querySelector('#back-clients-btn')?.addEventListener('click', () => { selectedClientId = null; renderClients(container, { navigate }); });
@@ -506,6 +509,12 @@ export function renderClients(container, { navigate, params = {} }) {
         if (activeBranch && croquisHost) {
           selectedCroquisBranchId = activeBranch.id;
           mountCroquisEditor(croquisHost, { clientId: client.id, branchId: activeBranch.id });
+        }
+      }
+      if (detailTab === 'portal') {
+        const portalHost = container.querySelector('#client-portal-config-host');
+        if (portalHost) {
+          renderClientPortalConfigTab(portalHost, client);
         }
       }
       container.querySelectorAll('[data-add-station]').forEach((btn) => {
@@ -638,7 +647,7 @@ export function renderClients(container, { navigate, params = {} }) {
                     </div>
                   </td>
                 </tr>
-              `;
+      `;
             }).join('')}
           </tbody>
         </table>

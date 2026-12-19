@@ -4,6 +4,15 @@ import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
 import { renderCertificates } from './modules/certificates.js';
+import {
+  buildLocalClientPortalPayload,
+  findLocalPortalByCredentials,
+  findLocalPortalByToken,
+  renderClientPortalError,
+  renderClientPortalLoading,
+  renderClientPortalPinGate,
+  renderClientPortalView
+} from './modules/clientPortal.js';
 import { renderClients } from './modules/clients.js';
 import { applyBrandingTheme, renderCustomization } from './modules/customization.js';
 import { renderDashboard } from './modules/dashboard.js';
@@ -16,7 +25,7 @@ import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
-import { fetchMyPaymentProofs, signInCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
+import { fetchClientPortalByToken, fetchMyPaymentProofs, loginClientPortal, signInCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
@@ -228,6 +237,73 @@ let loginTab = 'cloud';
 let loginError = '';
 let loginInfo = '';
 
+let activePortalSession = null;
+let portalHashAttempted = '';
+
+function exitClientPortal() {
+  activePortalSession = null;
+  portalHashAttempted = '';
+  if (window.location.hash.startsWith('#portal=')) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  applyBrandingTheme(null);
+  renderApp();
+}
+
+async function openClientPortalByToken(root, token, pin = '') {
+  renderClientPortalLoading(root);
+  const localHit = findLocalPortalByToken(token);
+  if (localHit && !store.getState().session?.isCloud) {
+    const p = localHit.client.portal || {};
+    if (!p.enabled) {
+      renderClientPortalError(root, 'Este enlace fue desactivado por tu proveedor.', exitClientPortal);
+      return;
+    }
+    if (p.requirePin && p.pin) {
+      if (!pin) {
+        renderClientPortalPinGate(root, {
+          companyName: localHit.tenant.company?.name,
+          clientName: localHit.client.businessName,
+          onSubmitPin: (entered) => openClientPortalByToken(root, token, entered),
+          onBack: exitClientPortal
+        });
+        return;
+      }
+      if (String(pin).trim() !== String(p.pin).trim()) {
+        renderClientPortalPinGate(root, {
+          companyName: localHit.tenant.company?.name,
+          clientName: localHit.client.businessName,
+          error: 'El PIN ingresado no es correcto.',
+          onSubmitPin: (entered) => openClientPortalByToken(root, token, entered),
+          onBack: exitClientPortal
+        });
+        return;
+      }
+    }
+    activePortalSession = { data: buildLocalClientPortalPayload(localHit.client.id), authMode: 'link' };
+    renderApp();
+    return;
+  }
+
+  const res = await fetchClientPortalByToken(token, pin);
+  if (res?.ok && res?.data) {
+    activePortalSession = { data: res.data, authMode: 'link' };
+    renderApp();
+    return;
+  }
+  if (res?.requiresPin) {
+    renderClientPortalPinGate(root, {
+      companyName: res.companyName || 'Proveedor MIP',
+      clientName: res.clientName || 'Cliente',
+      error: res.error || '',
+      onSubmitPin: (entered) => openClientPortalByToken(root, token, entered),
+      onBack: exitClientPortal
+    });
+    return;
+  }
+  renderClientPortalError(root, res?.error || 'No se pudo abrir el portal.', exitClientPortal);
+}
+
 function renderLogin(root) {
   const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const platformSettings = store.getPlatformSettings();
@@ -257,6 +333,7 @@ function renderLogin(root) {
         <div class="tabs login-tabs" style="margin-bottom:16px;">
           <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Iniciar Sesión</button>
           <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
+          <button type="button" class="tab-btn ${loginTab === 'clientPortal' ? 'active' : ''}" data-login-tab="clientPortal">Portal Cliente</button>
           ${isLocalDev ? `
             <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
             <button type="button" class="tab-btn ${loginTab === 'technician' ? 'active' : ''}" data-login-tab="technician">Demo Técnico</button>
@@ -317,7 +394,22 @@ function renderLogin(root) {
             </p>
             <a class="btn btn-whatsapp btn-block" href="https://wa.me/${supportWa}?text=${encodeURIComponent('Hola, me interesa probar Plaggo MIP para mi empresa.')}" target="_blank" rel="noopener">Solicitar Acceso por WhatsApp</a>
           </div>
-        `) : loginTab === 'admin' ? `
+        `) : loginTab === 'clientPortal' ? `
+          <form id="login-client-portal-form">
+            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
+              <span class="text-xs">Consulta y descarga tus <strong>reportes, certificados y Carpeta Sanitaria</strong> emitidos por tu proveedor de control de plagas.</span>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Correo electrónico *</label>
+              <input type="email" class="input" name="email" required placeholder="gerente@tuempresa.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña *</label>
+              <input type="password" class="input" name="password" required placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="client-portal-login-btn" style="margin-top:8px;">Entrar a Mis Documentos</button>
+          </form>
+        ` : loginTab === 'admin' ? `
           <form id="login-admin-form">
             <div class="form-group">
               <label class="form-label">Correo electrónico (Demo local)</label>
@@ -428,6 +520,40 @@ function renderLogin(root) {
     }
   });
 
+  root.querySelector('#login-client-portal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#client-portal-login-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    const fd = new FormData(e.target);
+    const email = String(fd.get('email') || '').trim();
+    const password = String(fd.get('password') || '');
+
+    // Intentar primero en Supabase Cloud
+    const res = await loginClientPortal(email, password);
+    if (res?.ok && res?.data) {
+      loginError = '';
+      loginInfo = '';
+      activePortalSession = { data: res.data, authMode: 'credentials' };
+      renderApp();
+      return;
+    }
+
+    // Respaldo demo local (solo en localhost)
+    if (isLocalDev) {
+      const localHit = findLocalPortalByCredentials(email, password);
+      if (localHit) {
+        loginError = '';
+        loginInfo = '';
+        activePortalSession = { data: buildLocalClientPortalPayload(localHit.client.id), authMode: 'credentials' };
+        renderApp();
+        return;
+      }
+    }
+
+    loginError = res?.error || 'Correo o contraseña incorrectos.';
+    renderLogin(root);
+  });
+
   root.querySelector('#login-admin-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -535,6 +661,29 @@ function renderApp() {
   if (window.location.hash.startsWith('#verify=')) {
     renderPublicCertificateVerification(root, window.location.hash.slice(8));
     return;
+  }
+
+  if (activePortalSession?.data) {
+    const aiHost = document.getElementById('ai-assistant-root');
+    if (aiHost) aiHost.innerHTML = '';
+    renderClientPortalView(root, {
+      data: activePortalSession.data,
+      authMode: activePortalSession.authMode || 'link',
+      onExit: exitClientPortal
+    });
+    return;
+  }
+
+  if (window.location.hash.startsWith('#portal=')) {
+    const token = decodeURIComponent(window.location.hash.slice(8).trim());
+    if (token && portalHashAttempted !== token) {
+      portalHashAttempted = token;
+      const aiHost = document.getElementById('ai-assistant-root');
+      if (aiHost) aiHost.innerHTML = '';
+      openClientPortalByToken(root, token);
+      return;
+    }
+    if (token) return;
   }
 
   if (!state.session) {

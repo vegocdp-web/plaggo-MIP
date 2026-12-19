@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plaggo-mip-pwa-v96';
+const CACHE_NAME = 'plaggo-mip-pwa-v97';
 
 const APP_SHELL = [
   './',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './js/components/signaturePad.js',
   './js/modules/dashboard.js',
   './js/modules/clients.js',
+  './js/modules/clientPortal.js',
   './js/modules/quotes.js',
   './js/modules/workOrders.js',
   './js/modules/fieldReport.js',

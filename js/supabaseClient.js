@@ -494,3 +494,67 @@ export async function superAdminReviewPaymentProof({
   if (error) return { error: error.message || 'No se pudo revisar el comprobante.' };
   return { ok: true, data };
 }
+
+export async function fetchTenantClientPortals() {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, portals: [], error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_tenant_client_portals');
+  if (error) return { ok: false, portals: [], error: error.message || 'Falta ejecutar supabase/client_portal.sql.' };
+  return { ok: true, portals: Array.isArray(data) ? data : [] };
+}
+
+export async function upsertCloudClientPortal({
+  clientId,
+  clientName = '',
+  enabled = true,
+  requirePin = false,
+  pin = '',
+  clearPin = false,
+  portalEmail = '',
+  password = '',
+  clearPassword = false,
+  showBilling = false,
+  showTrends = true,
+  regenerateToken = false
+}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('upsert_client_portal', {
+    p_client_id: String(clientId),
+    p_client_name: clientName || '',
+    p_enabled: Boolean(enabled),
+    p_require_pin: Boolean(requirePin),
+    p_pin: pin || '',
+    p_clear_pin: Boolean(clearPin),
+    p_portal_email: portalEmail || '',
+    p_password: password || '',
+    p_clear_password: Boolean(clearPassword),
+    p_show_billing: Boolean(showBilling),
+    p_show_trends: Boolean(showTrends),
+    p_regenerate_token: Boolean(regenerateToken)
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo guardar la configuración del portal.' };
+  return { ok: Boolean(data?.ok), portal: data?.portal || null, error: data?.error || '' };
+}
+
+export async function fetchClientPortalByToken(token, pin = '') {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_client_portal_by_token', {
+    p_token: String(token || '').trim(),
+    p_pin: String(pin || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo abrir el portal.' };
+  return data || { ok: false, error: 'Respuesta inválida del servidor.' };
+}
+
+export async function loginClientPortal(email, password) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('client_portal_login', {
+    p_email: String(email || '').trim(),
+    p_password: String(password || '')
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo iniciar sesión en el portal.' };
+  return data || { ok: false, error: 'Respuesta inválida del servidor.' };
+}
