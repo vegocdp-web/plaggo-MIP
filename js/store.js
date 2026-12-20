@@ -3,6 +3,7 @@ import { getCountryConfig, getEffectiveRegion } from './regions.js';
 import { createSeedState } from './seedData.js';
 import {
   DEFAULT_PLATFORM_SETTINGS,
+  deleteCloudRecord,
   fetchCloudTechnicians,
   fetchPublicPlatformSettings,
   fetchTenantClientRequests,
@@ -1022,6 +1023,9 @@ class PlaggoStore {
   deleteClient(clientId) {
     const tenant = this.getActiveTenant();
     tenant.clients = tenant.clients.filter((c) => c.id !== clientId);
+    if (this.state.session?.isCloud && !this.isOffline()) {
+      deleteCloudRecord(this.state.session.tenantId, 'clients', clientId).catch(() => {});
+    }
     this.persist();
   }
 
@@ -1242,6 +1246,9 @@ class PlaggoStore {
   deleteQuote(quoteId) {
     const tenant = this.getActiveTenant();
     tenant.quotes = tenant.quotes.filter((q) => q.id !== quoteId);
+    if (this.state.session?.isCloud && !this.isOffline()) {
+      deleteCloudRecord(this.state.session.tenantId, 'quotes', quoteId).catch(() => {});
+    }
     this.persist();
   }
 
@@ -1376,6 +1383,9 @@ class PlaggoStore {
   deleteWorkOrder(woId) {
     const tenant = this.getActiveTenant();
     tenant.workOrders = tenant.workOrders.filter((w) => w.id !== woId);
+    if (this.state.session?.isCloud && !this.isOffline()) {
+      deleteCloudRecord(this.state.session.tenantId, 'workOrders', woId).catch(() => {});
+    }
     this.persist();
   }
 

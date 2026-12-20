@@ -266,6 +266,19 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
   return { ok: true, count: rows.length };
 }
 
+export async function deleteCloudRecord(tenantId, collection, id) {
+  const sb = getSupabase();
+  if (!sb || !tenantId || !collection || !id) return { ok: false };
+  const { error } = await sb
+    .from('tenant_records')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('collection', String(collection))
+    .eq('id', String(id));
+  if (error) return { ok: false, error };
+  return { ok: true };
+}
+
 export async function uploadCloudFile(tenantId, folder, file) {
   const sb = getSupabase();
   if (!sb || !tenantId || !file) return { error: { message: 'Sin conexión a Storage.' } };
