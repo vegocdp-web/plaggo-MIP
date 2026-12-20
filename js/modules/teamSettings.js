@@ -3,7 +3,8 @@ import { createSignaturePad } from '../components/signaturePad.js';
 import { icon } from '../icons.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from '../regions.js';
 import { store } from '../store.js';
-import { compressLogoFile, escapeHtml } from '../utils.js';
+import { deleteCloudTechnician, upsertCloudTechnician } from '../supabaseClient.js';
+import { buildWhatsAppUrl, compressLogoFile, escapeHtml } from '../utils.js';
 
 let activeTab = 'technicians';
 
@@ -90,7 +91,29 @@ function openTechSignatureModal(tech, onSaved) {
         }
       });
 
-      modalEl.querySelector('#modal-tech-sig-save')?.addEventListener('click', () => {
+      modalEl.querySelector('#modal-tech-sig-save')?.addEventListener('click', async (e) => {
+        const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+        if (isCloudAdmin) {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = 'Guardando...';
+          const up = await upsertCloudTechnician({
+            id: tech.id,
+            name: tech.name,
+            phone: tech.phone || '',
+            email: tech.email || '',
+            zone: tech.zone || 'General',
+            licenseCode: tech.licenseCode || '',
+            status: tech.status || 'Activo',
+            signatureDataUrl: sigData
+          });
+          if (!up.ok) {
+            btn.disabled = false;
+            btn.textContent = 'Guardar Firma';
+            showToast(up.error || 'No se pudo guardar la firma en la nube.', 'danger');
+            return;
+          }
+        }
         store.updateTechnicianSignature(tech.id, sigData);
         closeModal();
         showToast(sigData ? `Firma de ${tech.name} guardada.` : `Firma de ${tech.name} eliminada.`, 'ok');
@@ -100,8 +123,99 @@ function openTechSignatureModal(tech, onSaved) {
   });
 }
 
+function openEditTechnicianModal(tech, onSaved) {
+  const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+  const region = store.getRegion();
+
+  openModal({
+    title: `Acceso y Datos — ${tech.name}`,
+    size: 'sm',
+    bodyHtml: `
+      <form id="edit-tech-form">
+        <div class="form-group">
+          <label class="form-label">Nombre Completo *</label>
+          <input class="input" name="name" required value="${escapeHtml(tech.name)}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Teléfono / WhatsApp (para entrar desde celular) *</label>
+          <input class="input" name="phone" required value="${escapeHtml(tech.phone || '')}" placeholder="Ej. 55 1234 5678">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Correo electrónico (opcional, acceso alternativo)</label>
+          <input type="email" class="input" name="email" value="${escapeHtml(tech.email || '')}" placeholder="tecnico@empresa.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nuevo PIN o contraseña (mín. 4 caracteres) ${tech.hasPin || tech.pin ? '<span class="badge badge-ok">Configurado</span>' : '<span class="badge badge-warn">Sin PIN</span>'}</label>
+          <input type="text" class="input mono" name="pin" minlength="4" maxlength="20" placeholder="${tech.hasPin ? 'Dejar vacío para conservar el actual' : 'Ej. 4821'}">
+          <span class="text-xs text-muted">Si cambias el PIN, cualquier sesión abierta de este técnico se cierra al instante por seguridad.</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Zona / Ruta Asignada *</label>
+          <input class="input" name="zone" required value="${escapeHtml(tech.zone || 'General')}">
+        </div>
+      </form>
+      ${tech.phone ? `
+        <div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border);">
+          <a class="btn btn-whatsapp btn-sm btn-block" target="_blank" rel="noopener"
+             href="${buildWhatsAppUrl(tech.phone, `Hola ${tech.name}, tu acceso de técnico en Plaggo MIP ya está activo:\n\n1. Entra a: https://plaggo.app\n2. Toca la pestaña "Técnico"\n3. Ingresa tu teléfono (${tech.phone}${tech.email ? ` o correo ${tech.email}` : ''}) y el PIN que te asignaré.`, region.phonePrefix)}">
+            ${icon('message-circle', 14)} Enviar enlace por WhatsApp
+          </a>
+        </div>
+      ` : ''}
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="save-edit-tech-btn">${icon('check', 14)} Guardar Cambios</button>
+    `,
+    onMount(modalEl) {
+      modalEl.querySelector('#save-edit-tech-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#edit-tech-form');
+        if (!form.reportValidity()) return;
+        const fd = new FormData(form);
+        const name = String(fd.get('name')).trim();
+        const phone = String(fd.get('phone')).trim();
+        const email = String(fd.get('email') || '').trim();
+        const pin = String(fd.get('pin') || '').trim();
+        const zone = String(fd.get('zone')).trim() || 'General';
+
+        if (isCloudAdmin) {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = 'Guardando...';
+          const up = await upsertCloudTechnician({
+            id: tech.id,
+            name,
+            phone,
+            email,
+            zone,
+            licenseCode: tech.licenseCode || '',
+            status: tech.status || 'Activo',
+            pin,
+            signatureDataUrl: null
+          });
+          if (!up.ok) {
+            btn.disabled = false;
+            btn.innerHTML = `${icon('check', 14)} Guardar Cambios`;
+            showToast(up.error || 'No se pudo actualizar el técnico en la nube.', 'danger');
+            return;
+          }
+          Object.assign(tech, up.technician || { name, phone, email, zone }, pin ? { hasPin: true } : {});
+          store.persist();
+        } else {
+          Object.assign(tech, { name, phone, email, zone, ...(pin ? { pin, hasPin: true } : {}) });
+          store.persist();
+        }
+        closeModal();
+        showToast(`Acceso de ${name} actualizado.`, 'ok');
+        if (onSaved) onSaved();
+      });
+    }
+  });
+}
+
 function openNewTechnicianModal(onSaved) {
   const quota = store.getTechQuota();
+  const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
   if (quota.atLimit) {
     openUpgradeSeatModal(quota, () => openNewTechnicianModal(onSaved));
     return;
@@ -119,12 +233,16 @@ function openNewTechnicianModal(onSaved) {
           <input class="input" name="name" required placeholder="Ej. Téc. Marcos Silva">
         </div>
         <div class="form-group">
-          <label class="form-label">Teléfono / WhatsApp *</label>
+          <label class="form-label">Teléfono / WhatsApp (acceso en celular) *</label>
           <input class="input" name="phone" required placeholder="Ej. 55 1234 5678">
         </div>
         <div class="form-group">
-          <label class="form-label">PIN de acceso (4 dígitos) *</label>
-          <input class="input mono" name="pin" required maxlength="6" value="1234" placeholder="1234">
+          <label class="form-label">Correo electrónico (opcional, acceso alternativo)</label>
+          <input type="email" class="input" name="email" placeholder="tecnico@empresa.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">PIN o contraseña de acceso (mín. 4 caracteres) *</label>
+          <input class="input mono" name="pin" required minlength="4" maxlength="20" placeholder="Ej. 4821">
         </div>
         <div class="form-group">
           <label class="form-label">Zona / Ruta Asignada *</label>
@@ -166,16 +284,61 @@ function openNewTechnicianModal(onSaved) {
         }
       });
 
-      modalEl.querySelector('#save-tech-btn')?.addEventListener('click', () => {
+      modalEl.querySelector('#save-tech-btn')?.addEventListener('click', async (e) => {
         const form = modalEl.querySelector('#tech-form');
         if (!form.reportValidity()) return;
         const fd = new FormData(form);
+        const name = String(fd.get('name')).trim();
+        const phone = String(fd.get('phone')).trim();
+        const email = String(fd.get('email') || '').trim();
+        const pin = String(fd.get('pin')).trim();
+        const zone = String(fd.get('zone')).trim();
+        const status = String(fd.get('status'));
+        const newId = `tech-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+        if (isCloudAdmin) {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = 'Guardando en la nube...';
+          const up = await upsertCloudTechnician({
+            id: newId,
+            name,
+            phone,
+            email,
+            pin,
+            zone,
+            status,
+            signatureDataUrl: newTechSig
+          });
+          if (!up.ok) {
+            btn.disabled = false;
+            btn.textContent = 'Guardar Técnico';
+            if (/SEAT_LIMIT_REACHED/i.test(up.error || '')) {
+              closeModal();
+              openUpgradeSeatModal(quota, onSaved);
+              return;
+            }
+            showToast(up.error || 'No se pudo guardar el técnico en la nube.', 'danger');
+            return;
+          }
+          const tenant = store.getActiveTenant();
+          tenant.technicians.push(up.technician || {
+            id: newId, name, phone, email, zone, status, signatureDataUrl: newTechSig, hasPin: true
+          });
+          store.persist();
+          closeModal();
+          showToast('Técnico creado y listo para iniciar sesión en plaggo.app.', 'ok', 4500);
+          onSaved();
+          return;
+        }
+
         const res = store.saveTechnician({
-          name: String(fd.get('name')).trim(),
-          phone: String(fd.get('phone')).trim(),
-          pin: String(fd.get('pin')).trim() || '1234',
-          zone: String(fd.get('zone')).trim(),
-          status: String(fd.get('status')),
+          name,
+          phone,
+          email,
+          pin: pin || '1234',
+          zone,
+          status,
           signatureDataUrl: newTechSig
         });
         if (!res.ok && res.reason === 'SEAT_LIMIT_REACHED') {
@@ -309,8 +472,14 @@ export function renderTeamSettings(container, { navigate }) {
             <tbody>
               ${tenant.technicians.map((t) => `
                 <tr>
-                  <td class="fw-600">${escapeHtml(t.name)}</td>
-                  <td>${escapeHtml(t.phone)}</td>
+                  <td>
+                    <div class="fw-600">${escapeHtml(t.name)}</div>
+                    ${t.email ? `<div class="text-xs text-muted">${escapeHtml(t.email)}</div>` : ''}
+                  </td>
+                  <td>
+                    <div>${escapeHtml(t.phone)}</div>
+                    <span class="badge ${t.hasPin || t.pin ? 'badge-ok' : 'badge-warn'}" style="font-size:10px;margin-top:2px;">${t.hasPin || t.pin ? 'Acceso nube listo' : 'Falta PIN'}</span>
+                  </td>
                   <td>${escapeHtml(t.zone)}</td>
                   <td>
                     ${t.signatureDataUrl
@@ -321,6 +490,7 @@ export function renderTeamSettings(container, { navigate }) {
                   <td class="text-xs text-muted">${t.status === 'Activo' ? 'Consume 1 asiento' : 'No consume cupo'}</td>
                   <td>
                     <div class="table-actions">
+                      <button type="button" class="btn btn-sm btn-primary" data-tech-edit="${t.id}" title="Configurar acceso, correo, teléfono y PIN">${icon('key', 13)} Acceso / PIN</button>
                       <button type="button" class="btn btn-sm" data-tech-sig="${t.id}" title="Cargar o dibujar firma del técnico">${icon('edit', 13)} Firma</button>
                       <button type="button" class="btn btn-sm" data-toggle-tech="${t.id}">
                         ${t.status === 'Activo' ? 'Dar de baja (Inactivar)' : 'Reactivar'}
@@ -593,8 +763,42 @@ export function renderTeamSettings(container, { navigate }) {
     openUpgradeSeatModal(quota, () => renderTeamSettings(container, { navigate }));
   });
 
-  container.querySelectorAll('[data-toggle-tech]').forEach((btn) => {
+  container.querySelectorAll('[data-tech-edit]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const tech = tenant.technicians.find((t) => t.id === btn.dataset.techEdit);
+      if (tech) openEditTechnicianModal(tech, () => renderTeamSettings(container, { navigate }));
+    });
+  });
+
+  container.querySelectorAll('[data-toggle-tech]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const tech = tenant.technicians.find((t) => t.id === btn.dataset.toggleTech);
+      if (!tech) return;
+      const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+      const nextStatus = tech.status === 'Activo' ? 'Inactivo' : 'Activo';
+
+      if (isCloudAdmin) {
+        btn.disabled = true;
+        const up = await upsertCloudTechnician({
+          id: tech.id,
+          name: tech.name,
+          phone: tech.phone || '',
+          email: tech.email || '',
+          zone: tech.zone || 'General',
+          licenseCode: tech.licenseCode || '',
+          status: nextStatus
+        });
+        if (!up.ok) {
+          btn.disabled = false;
+          if (/SEAT_LIMIT_REACHED/i.test(up.error || '')) {
+            openUpgradeSeatModal(quota, () => renderTeamSettings(container, { navigate }));
+            return;
+          }
+          showToast(up.error || 'No se pudo cambiar el estatus en la nube.', 'danger');
+          return;
+        }
+      }
+
       const res = store.toggleTechnicianStatus(btn.dataset.toggleTech);
       if (!res.ok && res.reason === 'SEAT_LIMIT_REACHED') {
         openUpgradeSeatModal(res.quota, () => renderTeamSettings(container, { navigate }));
@@ -606,12 +810,21 @@ export function renderTeamSettings(container, { navigate }) {
   });
 
   container.querySelectorAll('[data-del-tech]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (window.confirm('¿Eliminar permanentemente a este técnico dado de baja?')) {
-        store.deleteTechnician(btn.dataset.delTech);
-        showToast('Técnico eliminado.', 'info');
-        renderTeamSettings(container, { navigate });
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('¿Eliminar permanentemente a este técnico dado de baja?')) return;
+      const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+      if (isCloudAdmin) {
+        btn.disabled = true;
+        const del = await deleteCloudTechnician(btn.dataset.delTech);
+        if (!del.ok) {
+          btn.disabled = false;
+          showToast(del.error || 'No se pudo eliminar el técnico de la nube.', 'danger');
+          return;
+        }
       }
+      store.deleteTechnician(btn.dataset.delTech);
+      showToast('Técnico eliminado.', 'info');
+      renderTeamSettings(container, { navigate });
     });
   });
 

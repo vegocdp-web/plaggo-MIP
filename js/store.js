@@ -1,7 +1,17 @@
 import { saveStateToIDB } from './offlineDb.js';
 import { getCountryConfig, getEffectiveRegion } from './regions.js';
 import { createSeedState } from './seedData.js';
-import { DEFAULT_PLATFORM_SETTINGS, fetchPublicPlatformSettings, getCloudSessionContext, loadCloudTenantRecords, signOutCloud, syncCloudTenantState } from './supabaseClient.js';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  fetchCloudTechnicians,
+  fetchPublicPlatformSettings,
+  getCloudSessionContext,
+  loadCloudTenantRecords,
+  refreshTechnicianCloud,
+  signOutCloud,
+  syncCloudTenantState,
+  syncTechnicianCloudRecords
+} from './supabaseClient.js';
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
 
 const STORAGE_KEY = 'plaggo_mip_saas_v1';
@@ -192,7 +202,16 @@ class PlaggoStore {
     this.cloudSyncState = 'syncing';
     this.cloudSyncTimer = setTimeout(async () => {
       const tenant = this.getActiveTenant();
-      const res = await syncCloudTenantState(this.state.session.tenantId, tenant, this.state.session.userId);
+      let res;
+      if (this.state.session?.isCloudTech && this.state.session?.techSessionToken) {
+        res = await syncTechnicianCloudRecords(this.state.session.techSessionToken, tenant);
+        if (res?.expired) {
+          this.logout();
+          return;
+        }
+      } else {
+        res = await syncCloudTenantState(this.state.session.tenantId, tenant, this.state.session.userId);
+      }
       this.cloudSyncState = res?.ok ? 'synced' : 'error';
       this.notify();
     }, 800);
@@ -223,8 +242,104 @@ class PlaggoStore {
     return isLocal && this.state.role === 'admin';
   }
 
+  applyCloudTechnicianPayload(sessionToken, payload) {
+    if (!payload?.tenantRow || !payload?.tech) return { ok: false, error: 'Datos de técnico incompletos.' };
+    const tenantRow = payload.tenantRow;
+    const tech = payload.tech;
+    const records = payload.records || {};
+    const cfg = getCountryConfig(tenantRow.region_code || 'MX');
+    const existingIdx = this.state.tenants.findIndex((t) => t.id === tenantRow.id);
+    const cloudTenant = {
+      ...(existingIdx >= 0 ? this.state.tenants[existingIdx] : {}),
+      id: tenantRow.id,
+      isCloud: true,
+      planStatus: tenantRow.plan_status || 'active',
+      planName: tenantRow.plan_name || '',
+      trialEndsAt: tenantRow.trial_ends_at || null,
+      subscriptionEndsAt: tenantRow.subscription_ends_at || null,
+      maxTechnicians: Number(tenantRow.max_technicians || 7),
+      suspendedReason: tenantRow.suspended_reason || '',
+      company: {
+        name: tenantRow.name || 'Mi Empresa MIP',
+        countryCode: cfg.code,
+        taxId: '',
+        sanitaryLicense: '',
+        sanitaryOfficer: '',
+        sanitaryOfficerId: '',
+        address: '',
+        phone: '',
+        email: '',
+        logoDataUrl: '',
+        ...(tenantRow.company_config || {})
+      },
+      administrators: [],
+      technicians: Array.isArray(payload.technicians) && payload.technicians.length > 0 ? payload.technicians : [tech],
+      currentTechId: tech.id,
+      clients: records.clients || [],
+      quotes: [],
+      workOrders: records.workOrders || [],
+      serviceReports: records.serviceReports || [],
+      certificates: records.certificates || [],
+      inventory: records.inventory || [],
+      inventoryMovements: records.inventoryMovements || [],
+      invoices: [],
+      auditDocuments: [],
+      archivedDocuments: [],
+      serviceCatalog: records.serviceCatalog || [],
+      labCatalogCustom: records.labCatalogCustom || [],
+      syncQueue: []
+    };
+
+    if (existingIdx >= 0) this.state.tenants[existingIdx] = cloudTenant;
+    else this.state.tenants.unshift(cloudTenant);
+
+    this.state.activeTenantId = cloudTenant.id;
+    this.state.role = 'technician';
+    this.state.session = {
+      tenantId: cloudTenant.id,
+      userId: tech.id,
+      role: 'technician',
+      name: tech.name,
+      email: tech.email || '',
+      phone: tech.phone || '',
+      subtitle: tech.zone || 'Técnico (Nube)',
+      isCloud: true,
+      isCloudTech: true,
+      techSessionToken: sessionToken,
+      isSuperAdmin: false,
+      profileActive: tech.status !== 'Inactivo',
+      planStatus: cloudTenant.planStatus,
+      planName: cloudTenant.planName,
+      trialEndsAt: cloudTenant.trialEndsAt,
+      subscriptionEndsAt: cloudTenant.subscriptionEndsAt,
+      suspendedReason: cloudTenant.suspendedReason
+    };
+    this.cloudSyncState = 'synced';
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    } catch {
+      // Ignorar cuota localStorage
+    }
+    saveStateToIDB(this.state);
+    this.notify();
+    return { ok: true, session: this.state.session };
+  }
+
   async hydrateFromCloud() {
     try {
+      // Si hay una sesión activa de técnico en la nube, refrescar su ruta sin necesitar Auth de Admin
+      if (this.state.session?.isCloudTech && this.state.session?.techSessionToken) {
+        const techRes = await refreshTechnicianCloud(this.state.session.techSessionToken);
+        if (techRes?.ok && techRes?.payload) {
+          return this.applyCloudTechnicianPayload(this.state.session.techSessionToken, techRes.payload);
+        }
+        if (techRes?.expired) {
+          this.logout();
+          return { ok: false, error: techRes.error || 'Tu sesión de técnico fue cerrada.' };
+        }
+        return { ok: false };
+      }
+
       const ctx = await getCloudSessionContext();
       if (ctx?.platformSettings) {
         this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS, ...ctx.platformSettings };
@@ -234,6 +349,7 @@ class PlaggoStore {
         return { ok: false, error: ctx.error || 'Falta configurar las tablas o permisos en Supabase.' };
       }
       const records = await loadCloudTenantRecords(ctx.tenantRow.id);
+      const techRes = await fetchCloudTechnicians();
       const cfg = getCountryConfig(ctx.tenantRow.region_code || 'MX');
       const existingIdx = this.state.tenants.findIndex((t) => t.id === ctx.tenantRow.id);
       const baseCompany = {
@@ -270,14 +386,18 @@ class PlaggoStore {
           roleTitle: ctx.profile.is_super_admin ? 'Súper Admin' : 'Administrador',
           status: ctx.profile.active === false ? 'Inactivo' : 'Activo'
         }],
-        technicians: existingIdx >= 0 ? (this.state.tenants[existingIdx].technicians || []) : [{
-          id: `tech-${ctx.profile.id}`,
-          name: ctx.profile.full_name,
-          phone: ctx.profile.phone || '',
-          zone: 'General',
-          licenseCode: '',
-          status: 'Activo'
-        }],
+        technicians: (techRes?.ok && Array.isArray(techRes.technicians) && techRes.technicians.length > 0)
+          ? techRes.technicians
+          : (existingIdx >= 0 ? (this.state.tenants[existingIdx].technicians || []) : [{
+            id: `tech-${ctx.profile.id}`,
+            name: ctx.profile.full_name,
+            phone: ctx.profile.phone || '',
+            email: ctx.profile.email || '',
+            zone: 'General',
+            licenseCode: '',
+            status: 'Activo',
+            hasPin: false
+          }]),
         clients: records?.clients || [],
         quotes: records?.quotes || [],
         workOrders: records?.workOrders || [],
@@ -570,7 +690,7 @@ class PlaggoStore {
   }
 
   logout() {
-    if (this.state.session?.isCloud) {
+    if (this.state.session?.isCloud && !this.state.session?.isCloudTech) {
       signOutCloud();
     }
     this.state.session = null;

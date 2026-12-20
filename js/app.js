@@ -25,7 +25,7 @@ import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
-import { fetchClientPortalByToken, fetchMyPaymentProofs, loginClientPortal, signInCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
+import { fetchClientPortalByToken, fetchMyPaymentProofs, loginClientPortal, signInCloud, signInTechnicianCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
@@ -333,6 +333,7 @@ function renderLogin(root) {
         <div class="tabs login-tabs" style="margin-bottom:16px;">
           <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Iniciar Sesión</button>
           <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
+          <button type="button" class="tab-btn ${loginTab === 'cloudTech' ? 'active' : ''}" data-login-tab="cloudTech">Técnico</button>
           <button type="button" class="tab-btn ${loginTab === 'clientPortal' ? 'active' : ''}" data-login-tab="clientPortal">Portal Cliente</button>
           ${isLocalDev ? `
             <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
@@ -394,7 +395,22 @@ function renderLogin(root) {
             </p>
             <a class="btn btn-whatsapp btn-block" href="https://wa.me/${supportWa}?text=${encodeURIComponent('Hola, me interesa probar Plaggo MIP para mi empresa.')}" target="_blank" rel="noopener">Solicitar Acceso por WhatsApp</a>
           </div>
-        `) : loginTab === 'clientPortal' ? `
+        `) : loginTab === 'cloudTech' ? `
+          <form id="login-cloud-tech-form">
+            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
+              <span class="text-xs">Acceso para técnicos de campo: consulta <strong>Mi Ruta</strong>, llena tu <strong>Reporte en Campo</strong> y actualiza tu <strong>Inventario</strong> desde el celular.</span>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Teléfono / WhatsApp o Correo *</label>
+              <input class="input" name="identifier" required placeholder="Ej. 55 1234 5678 o tecnico@empresa.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">PIN o contraseña *</label>
+              <input type="password" class="input mono" name="pin" required placeholder="••••">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-tech-login-btn" style="margin-top:8px;">Entrar a Mi Ruta</button>
+          </form>
+        ` : loginTab === 'clientPortal' ? `
           <form id="login-client-portal-form">
             <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
               <span class="text-xs">Consulta y descarga tus <strong>reportes, certificados y Carpeta Sanitaria</strong> emitidos por tu proveedor de control de plagas.</span>
@@ -518,6 +534,31 @@ function renderLogin(root) {
       loginError = hyd?.error || 'Usuario creado, pero falta ejecutar supabase/schema.sql en tu Supabase.';
       renderLogin(root);
     }
+  });
+
+  root.querySelector('#login-cloud-tech-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#cloud-tech-login-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Conectando...'; }
+    const fd = new FormData(e.target);
+    const identifier = String(fd.get('identifier') || '').trim();
+    const pin = String(fd.get('pin') || '').trim();
+
+    const res = await signInTechnicianCloud(identifier, pin);
+    if (res?.ok && res?.payload) {
+      const applied = store.applyCloudTechnicianPayload(res.sessionToken, res.payload);
+      if (applied.ok) {
+        loginError = '';
+        loginInfo = '';
+        activeRoute = 'workOrders';
+        showToast(`Bienvenido a tu ruta, ${applied.session.name}`, 'ok');
+        renderApp();
+        return;
+      }
+    }
+
+    loginError = res?.error || 'Teléfono/correo o PIN incorrectos.';
+    renderLogin(root);
   });
 
   root.querySelector('#login-client-portal-form')?.addEventListener('submit', async (e) => {

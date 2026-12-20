@@ -40,8 +40,8 @@ alter table public.client_portals enable row level security;
 drop policy if exists "client_portals_same_tenant" on public.client_portals;
 create policy "client_portals_same_tenant" on public.client_portals
   for all
-  using (tenant_id = public.current_tenant_id() or public.is_super_admin())
-  with check (tenant_id = public.current_tenant_id() or public.is_super_admin());
+  using (tenant_id = public.current_tenant_id())
+  with check (tenant_id = public.current_tenant_id());
 
 -- 1b. Tabla de documentos privados por cliente (Facturas SAT PDF/XML, Contratos, etc.)
 create table if not exists public.client_documents (
@@ -70,8 +70,8 @@ alter table public.client_documents enable row level security;
 drop policy if exists "client_documents_same_tenant" on public.client_documents;
 create policy "client_documents_same_tenant" on public.client_documents
   for all
-  using (tenant_id = public.current_tenant_id() or public.is_super_admin())
-  with check (tenant_id = public.current_tenant_id() or public.is_super_admin());
+  using (tenant_id = public.current_tenant_id())
+  with check (tenant_id = public.current_tenant_id());
 
 -- 1c. Bucket de Storage para descargas directas desde el Portal (sin permiso de listar)
 insert into storage.buckets (id, name, public)
@@ -83,10 +83,7 @@ create policy "plaggo_client_docs_tenant_read" on storage.objects
   for select to authenticated
   using (
     bucket_id = 'plaggo-client-docs'
-    and (
-      (storage.foldername(name))[1] = public.current_tenant_id()::text
-      or public.is_super_admin()
-    )
+    and (storage.foldername(name))[1] = public.current_tenant_id()::text
   );
 
 drop policy if exists "plaggo_client_docs_tenant_write" on storage.objects;
@@ -102,10 +99,7 @@ create policy "plaggo_client_docs_tenant_delete" on storage.objects
   for delete to authenticated
   using (
     bucket_id = 'plaggo-client-docs'
-    and (
-      (storage.foldername(name))[1] = public.current_tenant_id()::text
-      or public.is_super_admin()
-    )
+    and (storage.foldername(name))[1] = public.current_tenant_id()::text
   );
 
 -- 2. Función auxiliar privada: arma el paquete de SOLO LECTURA para un cliente

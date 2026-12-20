@@ -652,3 +652,100 @@ export async function deleteCloudClientDocument(docId) {
   }
   return { ok: true };
 }
+
+// ============================================================================
+// Técnicos en la Nube (Acceso real por Teléfono/Correo + PIN sin usar Auth Admin)
+// ============================================================================
+const TECH_SYNC_COLLECTIONS = [
+  'workOrders',
+  'serviceReports',
+  'certificates',
+  'inventory',
+  'inventoryMovements',
+  'clients'
+];
+
+export async function fetchCloudTechnicians() {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, technicians: [], error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_tenant_technicians');
+  if (error) return { ok: false, technicians: [], error: error.message || 'No se pudieron cargar los técnicos.' };
+  return { ok: true, technicians: Array.isArray(data) ? data : [] };
+}
+
+export async function upsertCloudTechnician({
+  id = '',
+  name = '',
+  phone = '',
+  email = '',
+  zone = 'General',
+  licenseCode = '',
+  status = 'Activo',
+  pin = '',
+  signatureDataUrl = null
+}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('upsert_tenant_technician', {
+    p_id: id || '',
+    p_name: name || '',
+    p_phone: phone || '',
+    p_email: email || '',
+    p_zone: zone || 'General',
+    p_license_code: licenseCode || '',
+    p_status: status || 'Activo',
+    p_pin: pin || '',
+    p_signature_data_url: signatureDataUrl
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo guardar el técnico.' };
+  return { ok: Boolean(data?.ok), technician: data?.technician || null };
+}
+
+export async function deleteCloudTechnician(techId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('delete_tenant_technician', { p_id: String(techId || '') });
+  if (error) return { ok: false, error: error.message || 'No se pudo eliminar el técnico.' };
+  return { ok: true, data };
+}
+
+export async function signInTechnicianCloud(identifier, pin) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('technician_cloud_login', {
+    p_identifier: String(identifier || '').trim(),
+    p_pin: String(pin || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo iniciar sesión como técnico.' };
+  return data || { ok: false, error: 'Respuesta inválida del servidor.' };
+}
+
+export async function refreshTechnicianCloud(sessionToken) {
+  const sb = getSupabase();
+  if (!sb || !sessionToken) return { ok: false, error: 'Sin sesión de técnico.' };
+  const { data, error } = await sb.rpc('technician_cloud_refresh', {
+    p_session_token: String(sessionToken).trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo actualizar la ruta.' };
+  return data || { ok: false, error: 'Respuesta inválida del servidor.' };
+}
+
+export async function syncTechnicianCloudRecords(sessionToken, tenantObj) {
+  const sb = getSupabase();
+  if (!sb || !sessionToken || !tenantObj) return { ok: false };
+  const rows = [];
+  for (const col of TECH_SYNC_COLLECTIONS) {
+    const list = Array.isArray(tenantObj[col]) ? tenantObj[col] : [];
+    for (const item of list) {
+      if (!item?.id) continue;
+      rows.push({ id: String(item.id), collection: col, data: item });
+    }
+  }
+  const { data, error } = await sb.rpc('technician_cloud_sync', {
+    p_session_token: String(sessionToken).trim(),
+    p_rows: rows
+  });
+  if (error) return { ok: false, error };
+  if (data && data.ok === false) return { ok: false, expired: Boolean(data.expired), error: data.error };
+  return { ok: true, count: data?.count || 0 };
+}

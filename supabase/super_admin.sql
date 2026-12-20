@@ -229,6 +229,7 @@ create policy "plaggo_files_super_admin_read" on storage.objects
   for select to authenticated
   using (
     bucket_id = 'plaggo-files'
+    and (storage.foldername(name))[2] = 'payment-proofs'
     and public.is_super_admin()
   );
 
