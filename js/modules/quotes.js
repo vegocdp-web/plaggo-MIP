@@ -331,7 +331,7 @@ function openQuoteModal(prefillClientId = null, onSaved = null, existingQuote = 
           <div class="card-header" style="gap:8px;flex-wrap:wrap;">
             <span class="fw-600">Partidas de Servicio / Insumos / Dispositivos</span>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm btn-primary" id="qt-add-free-btn">${icon('plus', 14)} Partida Libre</button>
+              <button type="button" class="btn btn-sm btn-primary" id="qt-add-free-btn">${icon('plus', 14)} Agregar concepto</button>
               <select class="select" id="qt-add-service-select" style="min-width:220px;max-width:300px;">
                 ${buildCatalogSelectOptionsHTML(tenant.serviceCatalog, region)}
               </select>
@@ -428,7 +428,7 @@ function openQuoteModal(prefillClientId = null, onSaved = null, existingQuote = 
       }
 
       function renderItems() {
-        itemsWrap.innerHTML = items.length === 0 ? '<p class="text-muted text-sm">Agrega al menos una partida (puedes usar "+ Partida Libre" o elegir del catálogo).</p>' : `
+        itemsWrap.innerHTML = items.length === 0 ? '<p class="text-muted text-sm">Agrega al menos un concepto (usa "+ Agregar concepto" o elige del catálogo).</p>' : `
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Concepto / Tipo</th><th style="width:115px;">Unidad</th><th style="width:82px;">Cant.</th><th style="width:120px;">P. Unitario</th><th>Importe</th><th></th></tr></thead>
@@ -554,10 +554,15 @@ function openQuoteModal(prefillClientId = null, onSaved = null, existingQuote = 
       });
 
       modalEl.querySelector('#save-quote-btn')?.addEventListener('click', () => {
+        const cleaned = items.filter((it) => String(it.name || '').trim() !== '');
+        if (cleaned.length > 0 && cleaned.length !== items.length) {
+          items = cleaned;
+          renderItems();
+        }
         const form = modalEl.querySelector('#quote-form');
         if (!form.reportValidity()) return;
         if (items.length === 0) {
-          showToast('Agrega al menos una partida a la cotización.', 'warn');
+          showToast('Agrega al menos un concepto a la cotización.', 'warn');
           return;
         }
         const emptyName = items.find((it) => !String(it.name || '').trim());
