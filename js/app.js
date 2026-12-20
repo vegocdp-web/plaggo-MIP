@@ -20,6 +20,7 @@ import { renderDashboard } from './modules/dashboard.js';
 import { renderFieldReport } from './modules/fieldReport.js';
 import { renderInventory } from './modules/inventory.js';
 import {
+  buildQuoteApprovalUrl,
   findLocalQuoteByToken,
   renderPublicQuoteError,
   renderPublicQuoteLoading,
@@ -32,7 +33,19 @@ import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
-import { fetchClientPortalByToken, fetchMyPaymentProofs, fetchPublicQuoteByToken, loginClientPortal, signInCloud, signInTechnicianCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
+import {
+  createOrGetQuoteLink,
+  fetchClientPortalByToken,
+  fetchMyPaymentProofs,
+  fetchPublicQuoteByToken,
+  fetchTenantClientPortals,
+  loginClientPortal,
+  signInCloud,
+  signInTechnicianCloud,
+  signUpCloud,
+  submitPaymentProof,
+  upsertCloudClientPortal
+} from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
@@ -1023,7 +1036,10 @@ function renderApp() {
           </div>
 
           <div class="topbar-right">
-            ${isSuperAdmin ? `<button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>` : ''}
+            ${isSuperAdmin ? `
+              <button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>
+              <button type="button" class="btn btn-sm" id="sa-quick-lab-btn" title="Solo visible para ti (Súper Admin): probar vistas en 1 clic">${icon('eye', 14)} Probar Vistas</button>
+            ` : ''}
             ${!isTech ? renderNotificationsBellHTML(tenant, region.locale, notifOpen) : ''}
             ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
@@ -1119,6 +1135,141 @@ function renderApp() {
   });
 
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
+  root.querySelector('#sa-quick-lab-btn')?.addEventListener('click', () => {
+    const clients = tenant.clients || [];
+    const quotes = tenant.quotes || [];
+    const isCloudNow = Boolean(store.getState().session?.isCloud);
+    openModal({
+      title: 'Laboratorio Rápido de Pruebas (Solo Súper Admin)',
+      size: 'md',
+      bodyHtml: `
+        <div class="alert alert-info" style="margin-bottom:12px;">
+          <div class="text-xs"><strong>Privado para ti:</strong> este botón solo aparece en tu cuenta Súper Admin. Úsalo para abrir en 1 clic cualquier vista de cliente o cotización sin buscar pestañas.</div>
+        </div>
+
+        <div class="card" style="padding:12px;margin-bottom:12px;background:var(--surface-alt);">
+          <div class="fw-700 text-sm" style="margin-bottom:6px;">1. Probar Portal de Cliente (incluye Buzón de Plagas y Peticiones)</div>
+          ${clients.length === 0 ? '<div class="text-xs text-muted">No hay clientes registrados aún en esta empresa.</div>' : `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select class="select" id="lab-client-select" style="flex:1;min-width:200px;">
+                ${clients.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.businessName)}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="lab-open-portal-btn">${icon('external-link', 14)} Abrir Portal</button>
+            </div>
+          `}
+        </div>
+
+        <div class="card" style="padding:12px;margin-bottom:12px;background:var(--surface-alt);">
+          <div class="fw-700 text-sm" style="margin-bottom:6px;">2. Probar Aprobación en Línea de Cotización</div>
+          ${quotes.length === 0 ? '<div class="text-xs text-muted">No hay cotizaciones registradas aún en esta empresa.</div>' : `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select class="select" id="lab-quote-select" style="flex:1;min-width:200px;">
+                ${quotes.map((q) => {
+                  const cli = clients.find((c) => c.id === q.clientId);
+                  return `<option value="${escapeHtml(q.id)}">${escapeHtml(q.folio)} — ${escapeHtml(cli?.businessName || 'Cliente')} (${escapeHtml(q.status)})</option>`;
+                }).join('')}
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="lab-open-quote-btn">${icon('external-link', 14)} Abrir Cotización</button>
+            </div>
+          `}
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="lab-go-alerts-btn">${icon('megaphone', 14)} Bandeja Global de Solicitudes</button>
+          <button type="button" class="btn btn-sm" id="lab-go-techs-btn">${icon('users', 14)} Acceso de Técnicos</button>
+        </div>
+      `,
+      footerHtml: `<button type="button" class="btn" data-modal-close>Cerrar</button>`,
+      onMount(modalEl) {
+        modalEl.querySelector('#lab-open-portal-btn')?.addEventListener('click', async (e) => {
+          const btn = e.currentTarget;
+          const clientId = modalEl.querySelector('#lab-client-select')?.value;
+          const cli = clients.find((c) => c.id === clientId);
+          if (!cli) return;
+          btn.disabled = true;
+          btn.textContent = 'Abriendo...';
+
+          let token = cli.portal?.token || '';
+          if (isCloudNow) {
+            const listRes = await fetchTenantClientPortals();
+            const existing = (listRes?.portals || []).find((p) => p.client_id === cli.id);
+            if (existing?.token && existing.active) {
+              token = existing.token;
+            } else {
+              const up = await upsertCloudClientPortal({
+                clientId: cli.id,
+                clientName: cli.businessName,
+                active: true,
+                requirePin: false,
+                showBilling: existing?.show_billing ?? false,
+                showTrends: existing?.show_trends ?? true
+              });
+              if (!up?.ok || !up.portal?.token) {
+                btn.disabled = false;
+                btn.innerHTML = `${icon('external-link', 14)} Abrir Portal`;
+                showToast(up?.error || 'No se pudo abrir el portal.', 'danger');
+                return;
+              }
+              token = up.portal.token;
+            }
+          } else if (!token) {
+            const arr = new Uint8Array(12);
+            crypto.getRandomValues(arr);
+            token = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+            cli.portal = { ...(cli.portal || {}), active: true, token };
+            store.persist();
+          }
+
+          btn.disabled = false;
+          btn.innerHTML = `${icon('external-link', 14)} Abrir Portal`;
+          const url = `${window.location.origin}${window.location.pathname}#portal=${encodeURIComponent(token)}`;
+          window.open(url, '_blank', 'noopener');
+        });
+
+        modalEl.querySelector('#lab-open-quote-btn')?.addEventListener('click', async (e) => {
+          const btn = e.currentTarget;
+          const quoteId = modalEl.querySelector('#lab-quote-select')?.value;
+          const q = quotes.find((item) => item.id === quoteId);
+          if (!q) return;
+          btn.disabled = true;
+          btn.textContent = 'Abriendo...';
+
+          let token = q.approvalToken || '';
+          if (isCloudNow) {
+            const res = await createOrGetQuoteLink(q.id);
+            if (!res?.ok || !res.token) {
+              btn.disabled = false;
+              btn.innerHTML = `${icon('external-link', 14)} Abrir Cotización`;
+              showToast(res?.error || 'No se pudo generar el enlace.', 'danger');
+              return;
+            }
+            token = res.token;
+            q.approvalToken = token;
+            store.persist();
+          } else if (!token) {
+            const arr = new Uint8Array(12);
+            crypto.getRandomValues(arr);
+            token = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+            q.approvalToken = token;
+            store.persist();
+          }
+
+          btn.disabled = false;
+          btn.innerHTML = `${icon('external-link', 14)} Abrir Cotización`;
+          window.open(buildQuoteApprovalUrl(token), '_blank', 'noopener');
+        });
+
+        modalEl.querySelector('#lab-go-alerts-btn')?.addEventListener('click', () => {
+          closeModal();
+          navigate('dashboard', { tab: 'alerts' });
+        });
+        modalEl.querySelector('#lab-go-techs-btn')?.addEventListener('click', () => {
+          closeModal();
+          navigate('teamSettings');
+        });
+      }
+    });
+  });
   root.querySelector('#notif-bell-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     notifOpen = !notifOpen;

@@ -1,5 +1,7 @@
+import { showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
+import { updateTenantClientRequest } from '../supabaseClient.js';
 import {
   buildGpsMapUrl,
   buildWhatsAppUrl,
@@ -18,6 +20,19 @@ let filterStatus = 'Todas';
 let filterTech = 'Todos';
 let filterClient = 'Todos';
 let activeDashTab = 'summary';
+let requestFilter = 'Abiertas';
+
+const REQUEST_TYPE_LABELS = {
+  plaga: 'Reporte de Plaga',
+  visita: 'Solicitud de Visita',
+  peticion: 'Petición Especial'
+};
+
+const REQUEST_STATUS_META = {
+  nuevo: { label: 'Nueva', badge: 'badge-info' },
+  en_atencion: { label: 'En atención', badge: 'badge-warn' },
+  resuelto: { label: 'Resuelta', badge: 'badge-ok' }
+};
 
 const DONUT_COLORS = ['#66df00', '#0a14a8', '#0ea5e9', '#f59e0b', '#e11d48'];
 
@@ -60,12 +75,19 @@ function renderDonutSVG(segments, total) {
   return `<svg viewBox="0 0 140 140" width="146" height="146" role="img" aria-label="Distribución de servicios">${arcs}</svg>`;
 }
 
-export function renderDashboard(container, { navigate }) {
+export function renderDashboard(container, { navigate, params = {} }) {
+  if (params.tab === 'alerts' || params.tab === 'summary') {
+    activeDashTab = params.tab;
+    params.tab = null;
+  }
   const tenant = store.getActiveTenant();
   const region = store.getRegion();
   const quota = store.getTechQuota();
   const adminQuota = store.getAdminQuota();
   const today = todayISO();
+  const isCloud = Boolean(store.getState().session?.isCloud);
+  const allRequests = Array.isArray(tenant.clientRequests) ? tenant.clientRequests : [];
+  const openRequests = allRequests.filter((r) => r.status !== 'resuelto');
 
   const todayWOs = tenant.workOrders.filter((w) => String(w.scheduledAt || '').startsWith(today));
   const pendingWOs = tenant.workOrders.filter((w) => w.status !== 'Completada' && w.status !== 'Cancelada');
@@ -77,7 +99,14 @@ export function renderDashboard(container, { navigate }) {
   const dueSoonInvoices = tenant.invoices.filter((f) => f.status === 'Por vencer');
   const overdueAmount = overdueInvoices.reduce((s, f) => s + Number(f.total || 0), 0);
 
-  const alertsCount = upcomingClients.length + lowStockItems.length + expiringItems.length + overdueInvoices.length;
+  const alertsCount = upcomingClients.length + lowStockItems.length + expiringItems.length + overdueInvoices.length + openRequests.length;
+  const filteredRequests = allRequests.filter((r) => {
+    if (requestFilter === 'Abiertas') return r.status !== 'resuelto';
+    if (requestFilter === 'Urgentes') return r.urgency === 'urgente' && r.status !== 'resuelto';
+    if (requestFilter === 'Nuevas') return r.status === 'nuevo';
+    if (requestFilter === 'Resueltas') return r.status === 'resuelto';
+    return true;
+  });
 
   const filteredAgenda = tenant.workOrders
     .filter((wo) => (filterStatus === 'Todas' ? true : wo.status === filterStatus))
@@ -347,6 +376,53 @@ export function renderDashboard(container, { navigate }) {
         </div>
       </div>
     ` : `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title" style="margin:0;">Buzón Global de Solicitudes y Reportes de Clientes (${allRequests.length})</h3>
+            <div class="text-xs text-muted">Todos los avisos de plaga, visitas y peticiones enviadas desde el Portal de Clientes en un solo lugar.</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${['Abiertas', 'Nuevas', 'Urgentes', 'Todas', 'Resueltas'].map((f) => `
+              <button type="button" class="btn btn-sm ${requestFilter === f ? 'btn-primary' : ''}" data-req-filter="${f}">${f}</button>
+            `).join('')}
+          </div>
+        </div>
+        ${filteredRequests.length === 0 ? `
+          <p class="text-sm text-muted" style="margin-bottom:0;">No hay solicitudes en el filtro "${escapeHtml(requestFilter)}".</p>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${filteredRequests.slice(0, 25).map((req) => {
+              const cli = tenant.clients.find((c) => c.id === req.client_id);
+              const st = REQUEST_STATUS_META[req.status] || REQUEST_STATUS_META.nuevo;
+              return `
+                <div class="card" style="padding:12px;background:var(--surface-alt);">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span class="mono fw-700 text-xs">${escapeHtml(req.folio || 'SOL')}</span>
+                      <span class="fw-700 text-sm">${escapeHtml(cli?.businessName || 'Cliente')}</span>
+                      <span class="badge ${req.urgency === 'urgente' ? 'badge-danger' : 'badge-primary'}">${req.urgency === 'urgente' ? 'Urgente' : 'Normal'}</span>
+                      <span class="badge ${st.badge}">${escapeHtml(st.label)}</span>
+                      <span class="badge">${escapeHtml(REQUEST_TYPE_LABELS[req.request_type] || 'Petición')}</span>
+                      ${req.branch_name ? `<span class="text-xs text-muted">· ${escapeHtml(req.branch_name)}</span>` : ''}
+                    </div>
+                    <span class="text-xs text-muted">${req.created_at ? escapeHtml(formatDateTime(req.created_at, region.locale)) : ''}</span>
+                  </div>
+                  <div class="text-sm" style="white-space:pre-line;margin-bottom:8px;">${escapeHtml(req.message || '')}</div>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <input class="input" style="flex:1;min-width:200px;" data-dash-req-note="${escapeHtml(req.id)}" value="${escapeHtml(req.provider_notes || '')}" placeholder="Respuesta o nota para el cliente...">
+                    <button type="button" class="btn btn-sm" data-dash-req-save="${escapeHtml(req.id)}" data-dash-req-status="en_atencion">En atención</button>
+                    <button type="button" class="btn btn-sm btn-primary" data-dash-req-save="${escapeHtml(req.id)}" data-dash-req-status="resuelto">Resuelto</button>
+                    <button type="button" class="btn btn-sm" data-create-wo-client="${escapeHtml(req.client_id)}">Crear OT</button>
+                    <button type="button" class="btn btn-sm" data-open-client-reqs="${escapeHtml(req.client_id)}">Ver cliente</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
@@ -425,6 +501,45 @@ export function renderDashboard(container, { navigate }) {
   });
   container.querySelectorAll('[data-create-wo-client]').forEach((btn) => {
     btn.addEventListener('click', () => navigate('workOrders', { prefillClientId: btn.dataset.createWoClient }));
+  });
+  container.querySelectorAll('[data-req-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      requestFilter = btn.dataset.reqFilter;
+      renderDashboard(container, { navigate });
+    });
+  });
+  container.querySelectorAll('[data-open-client-reqs]').forEach((btn) => {
+    btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.openClientReqs, detailTab: 'requests' }));
+  });
+  container.querySelectorAll('[data-dash-req-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const reqId = btn.dataset.dashReqSave;
+      const nextStatus = btn.dataset.dashReqStatus || 'en_atencion';
+      const noteInp = container.querySelector(`[data-dash-req-note="${reqId}"]`);
+      const providerNotes = String(noteInp?.value || '').trim();
+      btn.disabled = true;
+
+      if (isCloud) {
+        const res = await updateTenantClientRequest({ requestId: reqId, status: nextStatus, providerNotes });
+        if (!res?.ok) {
+          btn.disabled = false;
+          showToast(res?.error || 'No se pudo actualizar la solicitud.', 'danger');
+          return;
+        }
+        const idx = (tenant.clientRequests || []).findIndex((r) => String(r.id) === String(reqId));
+        if (idx >= 0 && res.request) tenant.clientRequests[idx] = res.request;
+      } else {
+        const item = (tenant.clientRequests || []).find((r) => String(r.id) === String(reqId));
+        if (item) {
+          item.status = nextStatus;
+          item.provider_notes = providerNotes;
+          item.updated_at = new Date().toISOString();
+          store.persist();
+        }
+      }
+      showToast('Solicitud actualizada.', 'ok');
+      renderDashboard(container, { navigate });
+    });
   });
 
   // Conteo animado KPI
