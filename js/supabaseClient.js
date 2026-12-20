@@ -206,14 +206,18 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
     })
     .eq('id', tenantId);
 
-  // 2. Sincronizar registros por colección
+  // 2. Sincronizar registros por colección (altas, cambios y eliminaciones)
   const rows = [];
+  const keepByCol = new Map();
   for (const col of SYNC_COLLECTIONS) {
     const list = Array.isArray(tenantObj[col]) ? tenantObj[col] : [];
+    const keepIds = new Set();
     for (const item of list) {
       if (!item?.id) continue;
+      const itemId = String(item.id);
+      keepIds.add(itemId);
       rows.push({
-        id: String(item.id),
+        id: itemId,
         tenant_id: tenantId,
         collection: col,
         data: item,
@@ -221,6 +225,7 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
         updated_at: new Date().toISOString()
       });
     }
+    keepByCol.set(col, keepIds);
   }
 
   if (rows.length > 0) {
@@ -229,6 +234,35 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
       .upsert(rows, { onConflict: 'tenant_id,collection,id' });
     if (error) return { ok: false, error };
   }
+
+  // Eliminar en Supabase los registros que el usuario borró en su panel
+  const { data: existingRows, error: listErr } = await sb
+    .from('tenant_records')
+    .select('id, collection')
+    .eq('tenant_id', tenantId)
+    .in('collection', SYNC_COLLECTIONS);
+
+  if (!listErr && Array.isArray(existingRows)) {
+    const toDeleteByCol = new Map();
+    for (const r of existingRows) {
+      const keep = keepByCol.get(r.collection);
+      if (keep && !keep.has(String(r.id))) {
+        if (!toDeleteByCol.has(r.collection)) toDeleteByCol.set(r.collection, []);
+        toDeleteByCol.get(r.collection).push(String(r.id));
+      }
+    }
+    for (const [col, ids] of toDeleteByCol.entries()) {
+      if (ids.length === 0) continue;
+      const { error: delErr } = await sb
+        .from('tenant_records')
+        .delete()
+        .eq('tenant_id', tenantId)
+        .eq('collection', col)
+        .in('id', ids);
+      if (delErr) return { ok: false, error: delErr };
+    }
+  }
+
   return { ok: true, count: rows.length };
 }
 
