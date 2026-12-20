@@ -92,6 +92,113 @@ let editWorkOpen = false;
 let qrToolsOpen = false;
 let scannerOpen = false;
 let croquisOpen = false;
+let activeQrStream = null;
+let qrScanRaf = 0;
+
+function stopQrCameraScanner() {
+  if (qrScanRaf) {
+    cancelAnimationFrame(qrScanRaf);
+    qrScanRaf = 0;
+  }
+  if (activeQrStream) {
+    try {
+      activeQrStream.getTracks().forEach((t) => t.stop());
+    } catch {
+      // Ignorar al liberar cámara
+    }
+    activeQrStream = null;
+  }
+}
+
+function startQrCameraScanner(container, { stations, onDetected }) {
+  stopQrCameraScanner();
+  const video = container.querySelector('#qr-camera-video');
+  const statusEl = container.querySelector('#qr-camera-status');
+  if (!video) return;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (statusEl) statusEl.textContent = 'Este navegador no permite cámara en vivo. Usa "Tomar foto del QR" o elige la estación abajo.';
+    return;
+  }
+
+  let stopped = false;
+  let lastUnknownToastAt = 0;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const hasNativeDetector = typeof window.BarcodeDetector === 'function';
+  const detector = hasNativeDetector ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+
+  const tryDecodeValue = (raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return false;
+    const hit = stations.find((st) =>
+      String(st.code || '').trim().toLowerCase() === clean.toLowerCase() ||
+      String(st.qrCode || '').trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (hit) {
+      stopped = true;
+      stopQrCameraScanner();
+      onDetected(hit);
+      return true;
+    }
+    const now = Date.now();
+    if (now - lastUnknownToastAt > 2400) {
+      lastUnknownToastAt = now;
+      showToast(`QR "${clean}" leído, pero no pertenece a las estaciones de esta sucursal.`, 'warn', 3500);
+    }
+    return false;
+  };
+
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false
+  }).then((stream) => {
+    if (stopped || !scannerOpen || !document.body.contains(video)) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    activeQrStream = stream;
+    video.srcObject = stream;
+    video.play().catch(() => {});
+    if (statusEl) statusEl.textContent = 'Cámara activa: apunta al código QR de la estación o lámpara.';
+
+    let busy = false;
+    const scanLoop = async () => {
+      if (stopped || !scannerOpen || !document.body.contains(video)) return;
+      if (!busy && video.readyState >= 2 && video.videoWidth > 0) {
+        busy = true;
+        try {
+          if (detector) {
+            const codes = await detector.detect(video);
+            for (const c of codes || []) {
+              if (tryDecodeValue(c.rawValue)) return;
+            }
+          }
+          if (typeof window.jsQR === 'function' && ctx) {
+            const w = Math.min(640, video.videoWidth);
+            const h = Math.round((video.videoHeight / video.videoWidth) * w);
+            canvas.width = w;
+            canvas.height = h;
+            ctx.drawImage(video, 0, 0, w, h);
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const qr = window.jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+            if (qr?.data && tryDecodeValue(qr.data)) return;
+          }
+        } catch {
+          // Continuar escaneando en el siguiente frame
+        } finally {
+          busy = false;
+        }
+      }
+      qrScanRaf = requestAnimationFrame(scanLoop);
+    };
+    qrScanRaf = requestAnimationFrame(scanLoop);
+  }).catch(() => {
+    if (statusEl) {
+      statusEl.textContent = 'No se pudo abrir la cámara (revisa permisos en Ajustes / Safari) o usa "Tomar foto del QR".';
+    }
+  });
+}
 let selectedStationCode = '';
 let techPad = null;
 let clientPad = null;
@@ -980,6 +1087,7 @@ function renderReportsRegistry(container, { navigate }) {
 }
 
 export function renderFieldReport(container, { navigate, params = {} }) {
+  stopQrCameraScanner();
   const state = store.getState();
   const tenant = store.getActiveTenant();
   const region = store.getRegion();
@@ -1261,8 +1369,16 @@ export function renderFieldReport(container, { navigate, params = {} }) {
             ${croquisOpen ? `<div class="card" style="background:var(--surface-alt);margin-bottom:8px;" id="fr-croquis-host"></div>` : ''}
             ${scannerOpen ? `
               <div class="qr-scanner-box" style="margin-bottom:8px;">
-                <div class="qr-reticle"><div class="qr-scan-line"></div><span class="mono" style="font-size:12px;color:#f0abfc;">${escapeHtml(selectedStationCode || 'QR')}</span></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                <div style="position:relative;width:100%;max-width:340px;margin:0 auto 10px;border-radius:12px;overflow:hidden;background:#0f172a;aspect-ratio:4/3;">
+                  <video id="qr-camera-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;display:block;"></video>
+                  <div class="qr-reticle" style="position:absolute;inset:14%;pointer-events:none;background:transparent;"><div class="qr-scan-line"></div></div>
+                </div>
+                <div id="qr-camera-status" class="text-xs" style="color:#e2e8f0;margin-bottom:8px;">Iniciando cámara trasera...</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:6px;">
+                  <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                    ${icon('camera', 13)} Tomar foto del QR
+                    <input type="file" accept="image/*" capture="environment" id="qr-photo-fallback" style="display:none;">
+                  </label>
                   ${stations.map((st) => `<button type="button" class="btn btn-sm ${selectedStationCode === st.code ? 'btn-ok' : ''}" data-sim-scan="${escapeHtml(st.code)}">${escapeHtml(st.code)}</button>`).join('')}
                 </div>
               </div>
@@ -1557,10 +1673,74 @@ export function renderFieldReport(container, { navigate, params = {} }) {
       renderFieldReport(container, { navigate });
     });
   });
-  container.querySelector('#toggle-qr-tools-btn')?.addEventListener('click', () => { qrToolsOpen = !qrToolsOpen; renderFieldReport(container, { navigate }); });
-  container.querySelector('#toggle-qr-scanner')?.addEventListener('click', () => { scannerOpen = !scannerOpen; renderFieldReport(container, { navigate }); });
+  container.querySelector('#toggle-qr-tools-btn')?.addEventListener('click', () => {
+    qrToolsOpen = !qrToolsOpen;
+    if (!qrToolsOpen) {
+      scannerOpen = false;
+      stopQrCameraScanner();
+    }
+    renderFieldReport(container, { navigate });
+  });
+  container.querySelector('#toggle-qr-scanner')?.addEventListener('click', () => {
+    scannerOpen = !scannerOpen;
+    if (!scannerOpen) stopQrCameraScanner();
+    renderFieldReport(container, { navigate });
+  });
   container.querySelector('#toggle-croquis-btn')?.addEventListener('click', () => { croquisOpen = !croquisOpen; renderFieldReport(container, { navigate }); });
   container.querySelector('#fr-print-qrs-btn')?.addEventListener('click', () => { if (client && branch) printStationQRLabelsPDF(client, branch); });
+
+  if (qrToolsOpen && scannerOpen) {
+    startQrCameraScanner(container, {
+      stations,
+      onDetected(hit) {
+        selectedStationCode = hit.code;
+        scannerOpen = false;
+        showToast(`QR leído: ${hit.code} — ${hit.type || 'Estación'}`, 'ok', 4000);
+        renderFieldReport(container, { navigate });
+      }
+    });
+
+    container.querySelector('#qr-photo-fallback')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          const w = Math.min(1000, img.naturalWidth || 800);
+          const h = Math.round(((img.naturalHeight || 800) / (img.naturalWidth || 800)) * w);
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const cctx = c.getContext('2d');
+          cctx.drawImage(img, 0, 0, w, h);
+          const data = cctx.getImageData(0, 0, w, h);
+          const qr = typeof window.jsQR === 'function' ? window.jsQR(data.data, w, h) : null;
+          if (!qr?.data) {
+            showToast('No se detectó un código QR claro en la foto. Intenta acercarte más.', 'warn', 4000);
+            return;
+          }
+          const clean = String(qr.data).trim();
+          const hit = stations.find((st) =>
+            String(st.code || '').trim().toLowerCase() === clean.toLowerCase() ||
+            String(st.qrCode || '').trim().toLowerCase() === clean.toLowerCase()
+          );
+          if (hit) {
+            selectedStationCode = hit.code;
+            scannerOpen = false;
+            stopQrCameraScanner();
+            showToast(`QR leído: ${hit.code} — ${hit.type || 'Estación'}`, 'ok', 4000);
+            renderFieldReport(container, { navigate });
+          } else {
+            showToast(`QR "${clean}" leído, pero no coincide con una estación de esta sucursal.`, 'warn', 4500);
+          }
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.src = url;
+    });
+  }
 
   if (qrToolsOpen && croquisOpen && client && branch) {
     const croquisHost = container.querySelector('#fr-croquis-host');
