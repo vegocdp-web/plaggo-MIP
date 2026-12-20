@@ -558,3 +558,97 @@ export async function loginClientPortal(email, password) {
   if (error) return { ok: false, error: error.message || 'No se pudo iniciar sesión en el portal.' };
   return data || { ok: false, error: 'Respuesta inválida del servidor.' };
 }
+
+export const CLIENT_DOCS_BUCKET = 'plaggo-client-docs';
+
+export function getClientDocPublicUrl(filePath) {
+  if (!filePath) return '';
+  const encodedPath = String(filePath)
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return `${SUPABASE_URL}/storage/v1/object/public/${CLIENT_DOCS_BUCKET}/${encodedPath}`;
+}
+
+export async function fetchCloudClientDocuments(clientId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, documents: [], error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_tenant_client_documents', {
+    p_client_id: String(clientId || '')
+  });
+  if (error) return { ok: false, documents: [], error: error.message || 'No se pudieron cargar los documentos.' };
+  return { ok: true, documents: Array.isArray(data) ? data : [] };
+}
+
+export async function uploadAndSaveClientDocument({
+  tenantId,
+  clientId,
+  category = 'Factura SAT (PDF)',
+  title = '',
+  referenceCode = '',
+  notes = '',
+  visibleInPortal = true,
+  file = null
+}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  if (!tenantId || !clientId || !file) return { ok: false, error: 'Falta seleccionar un archivo válido.' };
+
+  const rand = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID().replace(/-/g, '')
+    : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+  const safeClient = String(clientId).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeName = String(file.name || 'documento').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filePath = `${tenantId}/${safeClient}/${rand}_${safeName}`;
+
+  const up = await sb.storage.from(CLIENT_DOCS_BUCKET).upload(filePath, file, {
+    upsert: false,
+    contentType: file.type || undefined
+  });
+  if (up.error) {
+    return { ok: false, error: up.error.message || 'No se pudo subir el archivo a la nube.' };
+  }
+
+  const { data, error } = await sb.rpc('add_client_document', {
+    p_client_id: String(clientId),
+    p_category: category || 'Otro Documento',
+    p_title: title || file.name || 'Documento',
+    p_reference_code: referenceCode || '',
+    p_notes: notes || '',
+    p_file_path: filePath,
+    p_file_name: file.name || 'documento',
+    p_file_mime: file.type || '',
+    p_file_size: Number(file.size || 0),
+    p_visible_in_portal: Boolean(visibleInPortal)
+  });
+
+  if (error) {
+    await sb.storage.from(CLIENT_DOCS_BUCKET).remove([filePath]).catch(() => {});
+    return { ok: false, error: error.message || 'No se pudo registrar el documento.' };
+  }
+  return { ok: true, document: data?.document || null };
+}
+
+export async function toggleCloudClientDocumentVisibility(docId, visible) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('toggle_client_document_visibility', {
+    p_doc_id: docId,
+    p_visible: Boolean(visible)
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo cambiar la visibilidad.' };
+  return { ok: true, data };
+}
+
+export async function deleteCloudClientDocument(docId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('delete_client_document', {
+    p_doc_id: docId
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo eliminar el documento.' };
+  if (data?.file_path) {
+    await sb.storage.from(CLIENT_DOCS_BUCKET).remove([data.file_path]).catch(() => {});
+  }
+  return { ok: true };
+}

@@ -5,7 +5,7 @@ import { renderQRCodeSVG } from '../qr.js';
 import { INTERNATIONAL_STANDARDS } from '../regions.js';
 import { store } from '../store.js';
 import { addDaysISO, escapeHtml, formatDate, formatMoney, todayISO } from '../utils.js';
-import { renderClientPortalConfigTab } from './clientPortal.js';
+import { renderClientDocumentsTab, renderClientPortalConfigTab } from './clientPortal.js';
 
 let searchTerm = '';
 let contractFilter = 'Todos';
@@ -324,6 +324,7 @@ export function renderClients(container, { navigate, params = {} }) {
           <button class="tab-btn ${detailTab === 'croquis' ? 'active' : ''}" data-tab="croquis">${icon('map', 14)} Croquis de Dispositivos</button>
           <button class="tab-btn ${detailTab === 'history' ? 'active' : ''}" data-tab="history">Expediente (${clientQuotes.length + clientWOs.length + clientCerts.length})</button>
           <button class="tab-btn ${detailTab === 'billing' ? 'active' : ''}" data-tab="billing">Estado de Cuenta (${clientInvoices.length})</button>
+          <button class="tab-btn ${detailTab === 'documents' ? 'active' : ''}" data-tab="documents">${icon('upload', 14)} Facturas y Docs</button>
           <button class="tab-btn ${detailTab === 'portal' ? 'active' : ''}" data-tab="portal">${icon('globe', 14)} Portal Cliente</button>
         </div>
 
@@ -479,6 +480,7 @@ export function renderClients(container, { navigate, params = {} }) {
             </div>
           </div>
         ` : ''}
+        ${detailTab === 'documents' ? `<div id="client-documents-host"></div>` : ''}
         ${detailTab === 'portal' ? `<div id="client-portal-config-host"></div>` : ''}
       `;
 
@@ -509,6 +511,12 @@ export function renderClients(container, { navigate, params = {} }) {
         if (activeBranch && croquisHost) {
           selectedCroquisBranchId = activeBranch.id;
           mountCroquisEditor(croquisHost, { clientId: client.id, branchId: activeBranch.id });
+        }
+      }
+      if (detailTab === 'documents') {
+        const docsHost = container.querySelector('#client-documents-host');
+        if (docsHost) {
+          renderClientDocumentsTab(docsHost, client);
         }
       }
       if (detailTab === 'portal') {

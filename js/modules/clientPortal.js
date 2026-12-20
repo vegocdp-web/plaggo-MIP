@@ -5,8 +5,13 @@ import { renderQRCodeSVG } from '../qr.js';
 import { getCountryConfig } from '../regions.js';
 import { store } from '../store.js';
 import {
+  deleteCloudClientDocument,
+  fetchCloudClientDocuments,
   fetchTenantClientPortals,
+  getClientDocPublicUrl,
   sendCloudEmail,
+  toggleCloudClientDocumentVisibility,
+  uploadAndSaveClientDocument,
   upsertCloudClientPortal
 } from '../supabaseClient.js';
 import {
@@ -26,6 +31,60 @@ let portalTab = 'overview';
 let portalsCache = new Map();
 let portalsCacheTenantId = '';
 let portalsLoaded = false;
+
+const CLIENT_DOC_CATEGORIES = [
+  'Factura SAT (PDF)',
+  'XML Fiscal (SAT)',
+  'Contrato / Póliza',
+  'Plano / Croquis',
+  'Carta Garantía',
+  'Otro Documento'
+];
+
+function fmtBytes(bytes = 0) {
+  const b = Number(bytes || 0);
+  if (b <= 0) return '';
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getClientDocUrl(doc) {
+  if (doc.fileDataUrl) return doc.fileDataUrl;
+  if (doc.file_path) return getClientDocPublicUrl(doc.file_path);
+  return '';
+}
+
+function openClientDocViewer(doc) {
+  const url = getClientDocUrl(doc);
+  const name = doc.file_name || doc.fileName || 'documento';
+  const mime = doc.file_mime || doc.fileMime || '';
+  const isPdf = /pdf/i.test(mime) || /\.pdf$/i.test(name) || /^data:application\/pdf/i.test(url);
+  const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)$/i.test(name) || /^data:image\//i.test(url);
+
+  openModal({
+    title: doc.title || name,
+    size: 'lg',
+    bodyHtml: `
+      <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span class="badge badge-primary">${escapeHtml(doc.category || 'Documento')}</span>
+        ${(doc.reference_code || doc.referenceCode) ? `<span class="mono badge">Folio: ${escapeHtml(doc.reference_code || doc.referenceCode)}</span>` : ''}
+        <span class="text-xs text-muted">${escapeHtml(name)}</span>
+      </div>
+      ${doc.notes ? `<div class="text-xs text-secondary" style="margin-bottom:10px;">${escapeHtml(doc.notes)}</div>` : ''}
+      ${!url ? '<div class="alert alert-warn"><span class="text-xs">Archivo no disponible.</span></div>'
+        : isPdf
+          ? `<iframe src="${escapeHtml(url)}" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`
+          : isImg
+            ? `<div style="text-align:center;"><img src="${escapeHtml(url)}" alt="${escapeHtml(doc.title || name)}" style="max-width:100%;max-height:460px;border-radius:8px;border:1px solid var(--border);object-fit:contain;"></div>`
+            : `<div class="alert alert-info"><div class="text-sm">Este archivo (<strong>${escapeHtml(name)}</strong>) no tiene vista previa directa en navegador. Presiona <strong>Descargar Archivo</strong> para abrirlo o guardarlo.</div></div>`}
+    `,
+    footerHtml: `
+      ${url ? `<a class="btn btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener" download="${escapeHtml(name)}">${icon('download', 15)} Descargar Archivo</a>` : ''}
+      <button type="button" class="btn" data-modal-close>Cerrar</button>
+    `
+  });
+}
 
 function getRegionForCompany(company) {
   return getCountryConfig(company?.countryCode || 'MX');
@@ -396,6 +455,7 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
   const reports = Array.isArray(data.serviceReports) ? data.serviceReports : [];
   const wos = Array.isArray(data.workOrders) ? data.workOrders : [];
   const auditDocs = Array.isArray(data.auditDocuments) ? data.auditDocuments : [];
+  const clientDocs = Array.isArray(data.clientDocuments) ? data.clientDocuments : [];
   const quotes = Array.isArray(data.quotes) ? data.quotes : [];
   const invoices = Array.isArray(data.invoices) ? data.invoices : [];
   const branches = Array.isArray(client.branches) ? client.branches : [];
@@ -469,6 +529,7 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
           <button type="button" class="tab-btn ${portalTab === 'certificates' ? 'active' : ''}" data-portal-tab="certificates">${icon('award', 14)} Certificados (${certs.length})</button>
           <button type="button" class="tab-btn ${portalTab === 'reports' ? 'active' : ''}" data-portal-tab="reports">${icon('clipboard-list', 14)} Reportes (${reports.length})</button>
           <button type="button" class="tab-btn ${portalTab === 'audit' ? 'active' : ''}" data-portal-tab="audit">${icon('folder-check', 14)} Carpeta Sanitaria (${auditDocs.length})</button>
+          <button type="button" class="tab-btn ${portalTab === 'clientDocs' ? 'active' : ''}" data-portal-tab="clientDocs">${icon('file-text', 14)} Facturas y Documentos (${clientDocs.length})</button>
           ${showTrends ? `<button type="button" class="tab-btn ${portalTab === 'trends' ? 'active' : ''}" data-portal-tab="trends">${icon('trending-up', 14)} Tendencias</button>` : ''}
           ${showBilling ? `<button type="button" class="tab-btn ${portalTab === 'billing' ? 'active' : ''}" data-portal-tab="billing">${icon('receipt', 14)} Cotizaciones y Facturas (${quotes.length + invoices.length})</button>` : ''}
         </div>
@@ -488,7 +549,7 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
             <div class="kpi-card">
               <div class="kpi-label">Carpeta Sanitaria</div>
               <div class="kpi-value">${auditDocs.length}</div>
-              <div class="kpi-sub">Licencia, HDS y fichas</div>
+              <div class="kpi-sub">${clientDocs.length} factura(s) / doc(s)</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Próximo Servicio</div>
@@ -626,6 +687,46 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
           </div>
         ` : ''}
 
+        ${portalTab === 'clientDocs' ? `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Facturas SAT y Documentos de ${escapeHtml(client.businessName || 'tu empresa')}</h3>
+                <div class="text-xs text-muted">Aquí puedes ver y descargar tus facturas (PDF y XML), contratos, pólizas y documentos compartidos por tu proveedor.</div>
+              </div>
+            </div>
+            ${clientDocs.length === 0 ? '<p class="text-sm text-muted">Tu proveedor aún no ha cargado facturas o documentos en este apartado.</p>' : `
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr><th>Categoría</th><th>Documento</th><th>Folio / Ref.</th><th>Fecha</th><th>Archivo</th><th>Descargar</th></tr>
+                  </thead>
+                  <tbody>
+                    ${clientDocs.map((doc) => `
+                      <tr>
+                        <td><span class="badge ${/factura|xml/i.test(doc.category || '') ? 'badge-primary' : 'badge-info'}">${escapeHtml(doc.category || 'Documento')}</span></td>
+                        <td>
+                          <div class="fw-600">${escapeHtml(doc.title || doc.file_name || 'Documento')}</div>
+                          ${doc.notes ? `<div class="text-xs text-muted">${escapeHtml(doc.notes)}</div>` : ''}
+                        </td>
+                        <td class="mono text-xs">${escapeHtml(doc.reference_code || doc.referenceCode || '—')}</td>
+                        <td class="text-sm">${escapeHtml(formatDate(doc.created_at || doc.createdAt, region.locale))}</td>
+                        <td class="text-xs text-muted">
+                          <div>${escapeHtml(doc.file_name || doc.fileName || '')}</div>
+                          ${(doc.file_size || doc.fileSize) ? `<div>${escapeHtml(fmtBytes(doc.file_size || doc.fileSize))}</div>` : ''}
+                        </td>
+                        <td>
+                          <button type="button" class="btn btn-sm btn-primary" data-portal-client-doc="${escapeHtml(doc.id)}">${icon('download', 13)} Ver / Descargar</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        ` : ''}
+
         ${portalTab === 'trends' && showTrends ? `
           <div class="grid-2">
             <div class="card">
@@ -731,6 +832,13 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
       if (doc) openAuditDocViewer(doc);
     });
   });
+
+  root.querySelectorAll('[data-portal-client-doc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const doc = clientDocs.find((d) => String(d.id) === String(btn.dataset.portalClientDoc));
+      if (doc) openClientDocViewer(doc);
+    });
+  });
 }
 
 // ============================================================================
@@ -756,6 +864,7 @@ export function buildLocalClientPortalPayload(clientId) {
       serviceReports: (tenant.serviceReports || []).filter((r) => r.clientId === client.id),
       workOrders: (tenant.workOrders || []).filter((w) => w.clientId === client.id),
       auditDocuments: tenant.auditDocuments || [],
+      clientDocuments: (client.documents || []).filter((d) => d.visible_in_portal !== false),
       quotes: p.showBilling ? (tenant.quotes || []).filter((q) => q.clientId === client.id) : [],
       invoices: p.showBilling ? (tenant.invoices || []).filter((i) => i.clientId === client.id) : []
     };
@@ -1050,5 +1159,264 @@ export async function renderClientPortalConfigTab(container, client) {
     btn.innerHTML = `${icon('mail', 14)} Enviar por Correo`;
     if (res.ok) showToast(`Correo de acceso enviado a ${portalEmail}.`, 'ok');
     else showToast(res.error || 'No se pudo enviar el correo.', 'danger');
+  });
+}
+
+// ============================================================================
+// Pestaña "Facturas y Docs" dentro de Clientes -> Expediente (Proveedor)
+// ============================================================================
+function openUploadClientDocModal(client, isCloud, tenantId, onUploaded) {
+  openModal({
+    title: `Subir Factura SAT o Documento — ${client.businessName}`,
+    size: 'md',
+    bodyHtml: `
+      <form id="cli-upload-doc-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Categoría *</label>
+            <select class="select" name="category">
+              ${CLIENT_DOC_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Folio Fiscal / UUID / Ref.</label>
+            <input class="input mono" name="referenceCode" placeholder="Ej. F-1025 o UUID SAT">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Título del documento *</label>
+          <input class="input" name="title" required placeholder="Ej. Factura F-1025 Diciembre 2026">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Archivo (PDF, XML, imagen, Office o ZIP) *</label>
+          <input type="file" class="input" id="cli-doc-file-inp" required accept=".pdf,.xml,application/pdf,text/xml,application/xml,image/*,.doc,.docx,.xls,.xlsx,.zip">
+          <span class="text-xs text-muted">${isCloud ? 'Tamaño máximo: 10 MB por archivo. Se guarda seguro en Supabase Storage.' : 'Modo demo local: máximo 2 MB por archivo.'}</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas (opcional)</label>
+          <textarea class="textarea" name="notes" rows="2" placeholder="Ej. Correspondiente al servicio mensual de diciembre"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-chip" style="width:fit-content;">
+            <input type="checkbox" name="visibleInPortal" checked>
+            <span>Visible para el cliente en su <strong>Portal Cliente</strong></span>
+          </label>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" data-modal-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="cli-doc-submit-btn">${icon('upload', 15)} Subir Documento</button>
+    `,
+    onMount(modalEl) {
+      modalEl.querySelector('#cli-doc-submit-btn')?.addEventListener('click', async (e) => {
+        const form = modalEl.querySelector('#cli-upload-doc-form');
+        if (!form.reportValidity()) return;
+        const fileInp = modalEl.querySelector('#cli-doc-file-inp');
+        const file = fileInp?.files?.[0] || null;
+        if (!file) {
+          showToast('Selecciona un archivo PDF, XML o documento.', 'warn');
+          return;
+        }
+        const maxBytes = isCloud ? 10 * 1024 * 1024 : 2 * 1024 * 1024;
+        if (file.size > maxBytes) {
+          showToast(`El archivo supera ${isCloud ? '10 MB' : '2 MB'}.`, 'warn');
+          return;
+        }
+
+        const fd = new FormData(form);
+        const visibleInPortal = Boolean(form.querySelector('[name="visibleInPortal"]')?.checked);
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Subiendo...';
+
+        if (isCloud) {
+          const res = await uploadAndSaveClientDocument({
+            tenantId,
+            clientId: client.id,
+            category: String(fd.get('category') || 'Factura SAT (PDF)'),
+            title: String(fd.get('title') || file.name).trim(),
+            referenceCode: String(fd.get('referenceCode') || '').trim(),
+            notes: String(fd.get('notes') || '').trim(),
+            visibleInPortal,
+            file
+          });
+          if (!res.ok) {
+            btn.disabled = false;
+            btn.innerHTML = `${icon('upload', 15)} Subir Documento`;
+            showToast(res.error || 'No se pudo subir el documento.', 'danger');
+            return;
+          }
+          closeModal();
+          showToast('Documento subido y disponible para el cliente.', 'ok');
+          onUploaded();
+        } else {
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (!Array.isArray(client.documents)) client.documents = [];
+            client.documents.unshift({
+              id: `doc-${Date.now()}`,
+              category: String(fd.get('category') || 'Factura SAT (PDF)'),
+              title: String(fd.get('title') || file.name).trim(),
+              reference_code: String(fd.get('referenceCode') || '').trim(),
+              notes: String(fd.get('notes') || '').trim(),
+              file_name: file.name,
+              file_mime: file.type || '',
+              file_size: file.size || 0,
+              fileDataUrl: String(reader.result || ''),
+              visible_in_portal: visibleInPortal,
+              created_at: new Date().toISOString()
+            });
+            store.persist();
+            closeModal();
+            showToast('Documento guardado en modo demo local.', 'ok');
+            onUploaded();
+          };
+          reader.onerror = () => {
+            btn.disabled = false;
+            btn.innerHTML = `${icon('upload', 15)} Subir Documento`;
+            showToast('No se pudo leer el archivo.', 'danger');
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+    }
+  });
+}
+
+export async function renderClientDocumentsTab(container, client) {
+  const sess = store.getState().session;
+  const region = store.getRegion();
+  const isCloud = Boolean(sess?.isCloud);
+  let docs = [];
+
+  if (isCloud) {
+    container.innerHTML = `<div class="card"><div class="text-sm text-muted">Cargando facturas y documentos de ${escapeHtml(client.businessName)}...</div></div>`;
+    const res = await fetchCloudClientDocuments(client.id);
+    if (!res.ok && /client_document|does not exist|function/i.test(res.error || '')) {
+      container.innerHTML = `
+        <div class="alert alert-danger">
+          <div>
+            <strong>Falta actualizar el script SQL de Facturas y Documentos en Supabase</strong>
+            <div class="text-xs" style="margin-top:4px;">Abre <strong>Supabase → SQL Editor → + New query</strong>, pega el contenido actualizado de <code>supabase/client_portal.sql</code> y presiona <strong>Run</strong>.</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+    docs = res.documents || [];
+  } else {
+    docs = Array.isArray(client.documents) ? client.documents : [];
+  }
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${icon('file-text', 16)} Facturas SAT y Documentos de ${escapeHtml(client.businessName)}</h3>
+          <div class="text-xs text-muted">Carga aquí las facturas PDF/XML emitidas en el SAT, contratos, pólizas o cualquier archivo exclusivo para que este cliente lo descargue desde su <strong>Portal Cliente</strong>.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="cli-open-upload-doc-btn">${icon('upload', 14)} Subir Factura / Documento</button>
+      </div>
+
+      ${docs.length === 0 ? `
+        <div style="padding:24px;text-align:center;color:var(--text-muted);" class="text-sm">
+          Aún no has cargado facturas SAT ni documentos adicionales para este cliente. Presiona <strong>Subir Factura / Documento</strong> para comenzar.
+        </div>
+      ` : `
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>Categoría</th><th>Documento</th><th>Folio / Ref.</th><th>Fecha</th><th>Archivo</th><th>Portal Cliente</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              ${docs.map((doc) => {
+                const isVis = doc.visible_in_portal !== false;
+                return `
+                  <tr>
+                    <td><span class="badge ${/factura|xml/i.test(doc.category || '') ? 'badge-primary' : 'badge-info'}">${escapeHtml(doc.category || 'Documento')}</span></td>
+                    <td>
+                      <div class="fw-600">${escapeHtml(doc.title || doc.file_name || 'Documento')}</div>
+                      ${doc.notes ? `<div class="text-xs text-muted">${escapeHtml(doc.notes)}</div>` : ''}
+                    </td>
+                    <td class="mono text-xs">${escapeHtml(doc.reference_code || '—')}</td>
+                    <td class="text-sm">${escapeHtml(formatDate(doc.created_at, region.locale))}</td>
+                    <td class="text-xs text-muted">
+                      <div>${escapeHtml(doc.file_name || '')}</div>
+                      ${doc.file_size ? `<div>${escapeHtml(fmtBytes(doc.file_size))}</div>` : ''}
+                    </td>
+                    <td>
+                      <button type="button" class="btn btn-sm ${isVis ? 'btn-ok' : ''}" data-cli-doc-vis="${escapeHtml(doc.id)}" data-next-vis="${isVis ? '0' : '1'}" title="Mostrar u ocultar en el Portal de este cliente">
+                        ${isVis ? 'Visible' : 'Oculto'}
+                      </button>
+                    </td>
+                    <td>
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-cli-doc-view="${escapeHtml(doc.id)}" title="Ver o descargar">${icon('eye', 13)}</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-cli-doc-del="${escapeHtml(doc.id)}" title="Eliminar documento">${icon('trash', 13)}</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
+
+  container.querySelector('#cli-open-upload-doc-btn')?.addEventListener('click', () => {
+    openUploadClientDocModal(client, isCloud, sess?.tenantId || '', () => renderClientDocumentsTab(container, client));
+  });
+
+  container.querySelectorAll('[data-cli-doc-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const doc = docs.find((d) => String(d.id) === String(btn.dataset.cliDocView));
+      if (doc) openClientDocViewer(doc);
+    });
+  });
+
+  container.querySelectorAll('[data-cli-doc-vis]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const docId = btn.dataset.cliDocVis;
+      const nextVis = btn.dataset.nextVis === '1';
+      if (isCloud) {
+        btn.disabled = true;
+        const res = await toggleCloudClientDocumentVisibility(docId, nextVis);
+        if (!res.ok) {
+          btn.disabled = false;
+          showToast(res.error || 'No se pudo cambiar la visibilidad.', 'danger');
+          return;
+        }
+      } else {
+        const hit = (client.documents || []).find((d) => String(d.id) === String(docId));
+        if (hit) hit.visible_in_portal = nextVis;
+        store.persist();
+      }
+      showToast(nextVis ? 'Ahora visible en el Portal Cliente.' : 'Oculto del Portal Cliente.', 'ok');
+      renderClientDocumentsTab(container, client);
+    });
+  });
+
+  container.querySelectorAll('[data-cli-doc-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const docId = btn.dataset.cliDocDel;
+      if (!window.confirm('¿Eliminar este documento permanentemente?')) return;
+      if (isCloud) {
+        btn.disabled = true;
+        const res = await deleteCloudClientDocument(docId);
+        if (!res.ok) {
+          btn.disabled = false;
+          showToast(res.error || 'No se pudo eliminar.', 'danger');
+          return;
+        }
+      } else {
+        client.documents = (client.documents || []).filter((d) => String(d.id) !== String(docId));
+        store.persist();
+      }
+      showToast('Documento eliminado.', 'ok');
+      renderClientDocumentsTab(container, client);
+    });
   });
 }

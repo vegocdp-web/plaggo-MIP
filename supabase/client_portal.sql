@@ -43,6 +43,71 @@ create policy "client_portals_same_tenant" on public.client_portals
   using (tenant_id = public.current_tenant_id() or public.is_super_admin())
   with check (tenant_id = public.current_tenant_id() or public.is_super_admin());
 
+-- 1b. Tabla de documentos privados por cliente (Facturas SAT PDF/XML, Contratos, etc.)
+create table if not exists public.client_documents (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  client_id text not null,
+  category text not null default 'Factura SAT (PDF)',
+  title text not null,
+  reference_code text not null default '',
+  notes text not null default '',
+  file_path text not null,
+  file_name text not null,
+  file_mime text not null default '',
+  file_size bigint not null default 0,
+  visible_in_portal boolean not null default true,
+  uploaded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_client_documents_lookup
+  on public.client_documents (tenant_id, client_id, created_at desc);
+
+grant select, insert, update, delete on public.client_documents to authenticated;
+alter table public.client_documents enable row level security;
+
+drop policy if exists "client_documents_same_tenant" on public.client_documents;
+create policy "client_documents_same_tenant" on public.client_documents
+  for all
+  using (tenant_id = public.current_tenant_id() or public.is_super_admin())
+  with check (tenant_id = public.current_tenant_id() or public.is_super_admin());
+
+-- 1c. Bucket de Storage para descargas directas desde el Portal (sin permiso de listar)
+insert into storage.buckets (id, name, public)
+values ('plaggo-client-docs', 'plaggo-client-docs', true)
+on conflict (id) do nothing;
+
+drop policy if exists "plaggo_client_docs_tenant_read" on storage.objects;
+create policy "plaggo_client_docs_tenant_read" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'plaggo-client-docs'
+    and (
+      (storage.foldername(name))[1] = public.current_tenant_id()::text
+      or public.is_super_admin()
+    )
+  );
+
+drop policy if exists "plaggo_client_docs_tenant_write" on storage.objects;
+create policy "plaggo_client_docs_tenant_write" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'plaggo-client-docs'
+    and (storage.foldername(name))[1] = public.current_tenant_id()::text
+  );
+
+drop policy if exists "plaggo_client_docs_tenant_delete" on storage.objects;
+create policy "plaggo_client_docs_tenant_delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'plaggo-client-docs'
+    and (
+      (storage.foldername(name))[1] = public.current_tenant_id()::text
+      or public.is_super_admin()
+    )
+  );
+
 -- 2. Función auxiliar privada: arma el paquete de SOLO LECTURA para un cliente
 create or replace function public._build_client_portal_payload(p_portal public.client_portals)
 returns jsonb
@@ -173,6 +238,24 @@ begin
     'serviceReports', v_reports,
     'workOrders', v_wos,
     'auditDocuments', v_audit_docs,
+    'clientDocuments', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id,
+        'category', d.category,
+        'title', d.title,
+        'reference_code', d.reference_code,
+        'notes', d.notes,
+        'file_path', d.file_path,
+        'file_name', d.file_name,
+        'file_mime', d.file_mime,
+        'file_size', d.file_size,
+        'created_at', d.created_at
+      ) order by d.created_at desc)
+      from public.client_documents d
+      where d.tenant_id = p_portal.tenant_id
+        and d.client_id = p_portal.client_id
+        and d.visible_in_portal = true
+    ), '[]'::jsonb),
     'inventory', v_inventory,
     'quotes', v_quotes,
     'invoices', v_invoices
@@ -470,12 +553,148 @@ begin
 end;
 $$;
 
+-- 6b. RPCs para administrar documentos por cliente (Facturas SAT PDF/XML, Contratos, etc.)
+create or replace function public.get_tenant_client_documents(p_client_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id,
+        'client_id', d.client_id,
+        'category', d.category,
+        'title', d.title,
+        'reference_code', d.reference_code,
+        'notes', d.notes,
+        'file_path', d.file_path,
+        'file_name', d.file_name,
+        'file_mime', d.file_mime,
+        'file_size', d.file_size,
+        'visible_in_portal', d.visible_in_portal,
+        'created_at', d.created_at
+      ) order by d.created_at desc)
+      from public.client_documents d
+      where d.tenant_id = public.current_tenant_id()
+        and d.client_id = p_client_id
+    ),
+    '[]'::jsonb
+  );
+$$;
+
+create or replace function public.add_client_document(
+  p_client_id text,
+  p_category text default 'Factura SAT (PDF)',
+  p_title text default 'Documento',
+  p_reference_code text default '',
+  p_notes text default '',
+  p_file_path text default '',
+  p_file_name text default '',
+  p_file_mime text default '',
+  p_file_size bigint default 0,
+  p_visible_in_portal boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tenant_id uuid := public.current_tenant_id();
+  v_doc public.client_documents%rowtype;
+begin
+  if auth.uid() is null or v_tenant_id is null then
+    raise exception 'Debes iniciar sesión para subir documentos.';
+  end if;
+  if not public.is_tenant_access_allowed(v_tenant_id) then
+    raise exception 'Tu suscripción no está activa para subir documentos.';
+  end if;
+  if coalesce(trim(p_client_id), '') = '' or coalesce(trim(p_file_path), '') = '' then
+    raise exception 'Cliente o archivo inválido.';
+  end if;
+
+  insert into public.client_documents (
+    tenant_id, client_id, category, title, reference_code, notes,
+    file_path, file_name, file_mime, file_size, visible_in_portal, uploaded_by
+  )
+  values (
+    v_tenant_id,
+    trim(p_client_id),
+    coalesce(nullif(trim(p_category), ''), 'Otro Documento'),
+    coalesce(nullif(trim(p_title), ''), p_file_name, 'Documento'),
+    coalesce(trim(p_reference_code), ''),
+    coalesce(trim(p_notes), ''),
+    trim(p_file_path),
+    coalesce(nullif(trim(p_file_name), ''), 'archivo'),
+    coalesce(trim(p_file_mime), ''),
+    greatest(0, coalesce(p_file_size, 0)),
+    coalesce(p_visible_in_portal, true),
+    auth.uid()
+  )
+  returning * into v_doc;
+
+  return jsonb_build_object('ok', true, 'document', to_jsonb(v_doc));
+end;
+$$;
+
+create or replace function public.toggle_client_document_visibility(
+  p_doc_id uuid,
+  p_visible boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null or public.current_tenant_id() is null then
+    raise exception 'No autenticado.';
+  end if;
+  update public.client_documents
+  set visible_in_portal = coalesce(p_visible, true)
+  where id = p_doc_id
+    and tenant_id = public.current_tenant_id();
+  return jsonb_build_object('ok', true, 'id', p_doc_id, 'visible_in_portal', coalesce(p_visible, true));
+end;
+$$;
+
+create or replace function public.delete_client_document(p_doc_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_file_path text;
+begin
+  if auth.uid() is null or public.current_tenant_id() is null then
+    raise exception 'No autenticado.';
+  end if;
+  delete from public.client_documents
+  where id = p_doc_id
+    and tenant_id = public.current_tenant_id()
+  returning file_path into v_file_path;
+
+  return jsonb_build_object('ok', true, 'file_path', coalesce(v_file_path, ''));
+end;
+$$;
+
 -- 7. Permisos de ejecución (la función interna _build_client_portal_payload NO se expone)
 revoke all on function public._build_client_portal_payload(public.client_portals) from public, anon, authenticated;
 grant execute on function public.get_tenant_client_portals() to authenticated;
 grant execute on function public.upsert_client_portal(text, text, boolean, boolean, text, boolean, text, text, boolean, boolean, boolean, boolean) to authenticated;
 grant execute on function public.get_client_portal_by_token(text, text) to anon, authenticated;
 grant execute on function public.client_portal_login(text, text) to anon, authenticated;
+grant execute on function public.get_tenant_client_documents(text) to authenticated;
+grant execute on function public.add_client_document(text, text, text, text, text, text, text, text, bigint, boolean) to authenticated;
+grant execute on function public.toggle_client_document_visibility(uuid, boolean) to authenticated;
+grant execute on function public.delete_client_document(uuid) to authenticated;
 
 -- Verificación rápida
-select 'client_portals listo' as estado, count(*) as portales_creados from public.client_portals;
+select
+  'client_portals y client_documents listos' as estado,
+  (select count(*) from public.client_portals) as portales_creados,
+  (select count(*) from public.client_documents) as documentos_clientes;
