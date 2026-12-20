@@ -1,5 +1,6 @@
 import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
+import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -55,6 +56,7 @@ const CLIENT_DOT_COLORS = ['#84cc16', '#e11d48', '#7c3aed', '#0ea5e9', '#f59e0b'
 let activeRoute = 'dashboard';
 let routeParams = {};
 let mobileSidebarOpen = false;
+let notifOpen = false;
 let searchQuery = '';
 let dismissedAnnouncementText = '';
 let myPaymentProofs = [];
@@ -176,6 +178,7 @@ function navigate(route, params = {}) {
   activeRoute = state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(target) ? 'workOrders' : target;
   routeParams = params || {};
   mobileSidebarOpen = false;
+  notifOpen = false;
   searchQuery = '';
   renderApp();
 }
@@ -1020,6 +1023,7 @@ function renderApp() {
 
           <div class="topbar-right">
             ${isSuperAdmin ? `<button type="button" class="btn btn-sm ${activeRoute === 'superAdmin' ? 'btn-primary' : ''}" data-route="superAdmin" title="Abrir Panel de Súper Admin">${icon('crown', 14)} Súper Admin</button>` : ''}
+            ${!isTech ? renderNotificationsBellHTML(tenant, region.locale, notifOpen) : ''}
             ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Asistente IA para Plaggo MIP y Manejo Integral de Plagas">
@@ -1114,6 +1118,23 @@ function renderApp() {
   });
 
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
+  root.querySelector('#notif-bell-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    notifOpen = !notifOpen;
+    renderApp();
+  });
+  root.querySelector('#notif-mark-all-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    markAllNotificationsRead(tenant);
+    renderApp();
+  });
+  root.querySelectorAll('[data-notif-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      markNotificationRead(tenant.id, btn.dataset.notifId);
+      notifOpen = false;
+      navigate('quotes', { highlightId: btn.dataset.notifQuote || '' });
+    });
+  });
   root.querySelector('#topbar-upload-proof-btn')?.addEventListener('click', () => {
     openUploadPaymentProofModal(tenant, platformSettings, async () => {
       myPaymentProofs = await fetchMyPaymentProofs();
@@ -1173,6 +1194,10 @@ document.addEventListener('click', (e) => {
     const dd = document.getElementById('global-search-dropdown');
     if (dd && dd.innerHTML) dd.innerHTML = '';
   }
+  if (notifOpen && !e.target.closest('#notif-bell-wrap')) {
+    notifOpen = false;
+    renderApp();
+  }
 });
 
 if ('serviceWorker' in navigator) {
@@ -1202,5 +1227,23 @@ store.hydrateFromCloud().then((hyd) => {
     renderApp();
   }
 });
+
+async function pollClientNotifications() {
+  if (document.hidden) return;
+  const res = await store.refreshQuotesFromCloud();
+  if (!res?.changed) return;
+  for (const item of res.newResponses || []) {
+    const label = item.approvedOnline
+      ? `¡${item.clientName} aprobó la cotización ${item.folio}!`
+      : `${item.clientName} pidió cambios en ${item.folio}`;
+    showToast(label, item.approvedOnline ? 'ok' : 'warn', 6500);
+  }
+  renderApp();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollClientNotifications();
+});
+setInterval(pollClientNotifications, 35000);
 
 renderApp();

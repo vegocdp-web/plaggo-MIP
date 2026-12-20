@@ -449,6 +449,59 @@ class PlaggoStore {
     }
   }
 
+  async refreshQuotesFromCloud() {
+    if (!this.state.session?.isCloud || this.state.role === 'technician' || this.isOffline()) return { changed: false, newResponses: [] };
+    if (this.cloudSyncState === 'syncing') return { changed: false, newResponses: [] };
+    try {
+      const records = await loadCloudTenantRecords(this.state.session.tenantId);
+      if (!records || !Array.isArray(records.quotes)) return { changed: false, newResponses: [] };
+      const tenant = this.getActiveTenant();
+      if (!tenant) return { changed: false, newResponses: [] };
+
+      const prevMap = new Map((tenant.quotes || []).map((q) => [q.id, q]));
+      const newResponses = [];
+      let changed = records.quotes.length !== (tenant.quotes || []).length;
+
+      for (const nextQ of records.quotes) {
+        const prevQ = prevMap.get(nextQ.id);
+        if (!prevQ) {
+          changed = true;
+          continue;
+        }
+        const prevSig = `${prevQ.status || ''}|${prevQ.approvedAt || ''}|${prevQ.rejectedAt || ''}|${prevQ.clientApprovalNotes || ''}`;
+        const nextSig = `${nextQ.status || ''}|${nextQ.approvedAt || ''}|${nextQ.rejectedAt || ''}|${nextQ.clientApprovalNotes || ''}`;
+        if (prevSig !== nextSig) {
+          changed = true;
+          if ((nextQ.approvedOnline && nextQ.approvedAt && nextQ.approvedAt !== prevQ.approvedAt) ||
+              (nextQ.status === 'Rechazada' && nextQ.rejectedAt && nextQ.rejectedAt !== prevQ.rejectedAt)) {
+            const client = (tenant.clients || []).find((c) => c.id === nextQ.clientId);
+            newResponses.push({
+              quoteId: nextQ.id,
+              folio: nextQ.folio || 'COT',
+              status: nextQ.status,
+              approvedOnline: Boolean(nextQ.approvedOnline),
+              approvedByName: nextQ.approvedByName || '',
+              clientName: client?.businessName || 'Cliente'
+            });
+          }
+        }
+      }
+
+      if (changed) {
+        tenant.quotes = records.quotes;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        } catch {
+          // Ignorar cuota localStorage
+        }
+        saveStateToIDB(this.state);
+      }
+      return { changed, newResponses };
+    } catch {
+      return { changed: false, newResponses: [] };
+    }
+  }
+
   subscribe(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

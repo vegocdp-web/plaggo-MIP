@@ -84,7 +84,8 @@ export function renderPublicQuoteView(root, { payload, isLocal = false, onBack }
   const region = getCountryConfig(company.countryCode || 'MX');
   const items = Array.isArray(quote.items) ? quote.items : [];
   const taxMode = quote.taxMode || 'add';
-  const totals = calcTotals(items, region.taxRate, quote.discount || null, taxMode);
+  const taxRate = Number(company.taxRate ?? region.defaultTaxRate ?? 16);
+  const totals = calcTotals(items, taxRate, quote.discount || null, taxMode);
   const statusNow = quote.status || '';
   const isAlreadyApproved = approval.status === 'approved' || statusNow === 'Aprobada' || statusNow === 'OT generada' || statusNow === 'Convertida';
   const isAlreadyRejected = approval.status === 'rejected' || statusNow === 'Rechazada';
@@ -103,8 +104,8 @@ export function renderPublicQuoteView(root, { payload, isLocal = false, onBack }
   const taxLabel = taxMode === 'exempt'
     ? `Sin ${region.taxName} (Exento)`
     : taxMode === 'included'
-      ? `${region.taxName} incluido (${region.taxRate}%)`
-      : `${region.taxName} (${region.taxRate}%)`;
+      ? `${region.taxName} incluido (${taxRate}%)`
+      : `${region.taxName} (${taxRate}%)`;
 
   root.innerHTML = `
     <div style="min-height:100vh;background:var(--bg);padding:20px 14px 48px;">
