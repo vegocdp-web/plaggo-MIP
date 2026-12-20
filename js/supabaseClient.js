@@ -268,12 +268,12 @@ export async function invokePlaggoAi({ message, history = [], context = {} }) {
   }
 }
 
-export async function sendCloudEmail({ to, subject, text, replyTo = '', fromName = '', attachment = null }) {
+export async function sendCloudEmail({ to, subject, text, html = '', replyTo = '', fromName = '', attachment = null }) {
   const sb = getSupabase();
   if (!sb) return { error: 'Supabase no disponible' };
   try {
     const { data, error } = await sb.functions.invoke('send-email', {
-      body: { to, subject, text, replyTo, fromName, attachment }
+      body: { to, subject, text, html: html || undefined, replyTo, fromName, attachment }
     });
     if (error) return { error: error.message || 'Edge Function send-email no disponible' };
     if (data?.error) return { error: data.error };

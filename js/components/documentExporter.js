@@ -446,6 +446,7 @@ export async function sendEmailWithOptionalPdf({
   to,
   subject,
   body,
+  html = '',
   htmlContent = '',
   fileName = 'Documento',
   category = 'Documento',
@@ -479,6 +480,7 @@ export async function sendEmailWithOptionalPdf({
       to,
       subject,
       text: body,
+      html,
       replyTo: tenant.company?.email || '',
       fromName: tenant.company?.name || 'Plaggo MIP',
       attachment

@@ -683,7 +683,91 @@ function buildQuotePrintableHTML(quote) {
   `;
 }
 
-function openSendQuoteEmailModal(quote, onSent) {
+async function ensureQuoteApprovalUrl(q) {
+  const isCloud = Boolean(store.getState().session?.isCloud);
+  let token = q.approvalToken || '';
+
+  if (isCloud) {
+    const res = await createOrGetQuoteLink(q.id);
+    if (!res?.ok || !res.token) {
+      return { ok: false, token: '', url: '', error: res?.error || 'No se pudo generar el enlace de aprobación.' };
+    }
+    token = res.token;
+    if (q.approvalToken !== token) {
+      q.approvalToken = token;
+      store.persist();
+    }
+  } else if (!token) {
+    const arr = new Uint8Array(12);
+    crypto.getRandomValues(arr);
+    token = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+    q.approvalToken = token;
+    store.persist();
+  }
+
+  return { ok: true, token, url: buildQuoteApprovalUrl(token), error: '' };
+}
+
+function buildQuoteApprovalEmailHtml({ bodyText, approvalUrl, company, folio }) {
+  const safeCompany = escapeHtml(company?.name || 'Plaggo MIP');
+  const safeFolio = escapeHtml(folio || '');
+  const safeUrl = escapeHtml(approvalUrl || '');
+  const formattedBody = escapeHtml(String(bodyText || ''))
+    .replace(/\r\n/g, '\n')
+    .replace(/\n/g, '<br>');
+
+  const ctaBlock = approvalUrl
+    ? `
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 18px 0;">
+        <tr>
+          <td align="center" bgcolor="#001489" style="border-radius:10px;">
+            <a href="${safeUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:14px 26px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:10px;">
+              Revisar y Aprobar Cotizaci&oacute;n
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0 0 12px 0;font-size:12px;color:#475569;line-height:1.5;">
+        Si el bot&oacute;n no abre, copia y pega este enlace en tu navegador:<br>
+        <a href="${safeUrl}" target="_blank" rel="noopener" style="color:#001489;word-break:break-all;">${safeUrl}</a>
+      </p>
+    `
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f4f6fb;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="background:#001489;padding:18px 24px;color:#ffffff;">
+              <div style="font-size:18px;font-weight:bold;letter-spacing:0.2px;">${safeCompany}</div>
+              <div style="font-size:12px;opacity:0.88;margin-top:2px;">Cotizaci&oacute;n ${safeFolio}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;font-size:14px;line-height:1.6;color:#1e293b;">
+              <div>${formattedBody}</div>
+              ${ctaBlock}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+              Enviado desde Plaggo MIP${company?.email ? ` &middot; Responde a ${escapeHtml(company.email)}` : ''}.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function openSendQuoteEmailModal(quote, onSent, approvalInfo = { ok: false, url: '', error: '' }) {
   const tenant = store.getActiveTenant();
   const region = store.getRegion();
   const client = tenant.clients.find((c) => c.id === quote.clientId);
@@ -696,6 +780,7 @@ function openSendQuoteEmailModal(quote, onSent) {
       ? `${escapeHtml(region.taxName)} incluido (${region.taxRate}%)`
       : `${escapeHtml(region.taxName)} (${region.taxRate}%)`;
   const savedProvider = tenant.company.emailProvider || 'gmail';
+  const approvalUrl = approvalInfo?.url || '';
 
   const itemsLines = (quote.items || [])
     .map((it) => `- ${it.name} (${it.qty} ${it.unit}): ${formatMoney(Number(it.qty) * Number(it.unitPrice), region)}`)
@@ -716,6 +801,9 @@ function openSendQuoteEmailModal(quote, onSent) {
     '',
     quote.conditions ? `Condiciones: ${quote.conditions}` : '',
     '',
+    approvalUrl ? 'Puedes revisar y aprobar esta cotización en línea aquí:' : '',
+    approvalUrl || '',
+    approvalUrl ? '' : '',
     'Quedamos atentos a tu confirmación para programar el servicio.',
     `Saludos,`,
     `${tenant.company.name}`,
@@ -749,6 +837,19 @@ function openSendQuoteEmailModal(quote, onSent) {
           <label class="form-label">Mensaje</label>
           <textarea class="textarea" name="body" rows="9" style="min-height:175px;">${escapeHtml(defaultBody)}</textarea>
         </div>
+        ${approvalUrl ? `
+          <div class="alert alert-ok" style="margin-bottom:8px;">
+            <div class="text-xs">
+              <strong>Aprobación en línea incluida:</strong> El enlace <span class="mono" style="word-break:break-all;">${escapeHtml(approvalUrl)}</span> ya se agregó al correo. Con <strong>Envío Automático Plaggo MIP</strong> también incluirá el botón visual <strong>"Revisar y Aprobar Cotización"</strong>.
+            </div>
+          </div>
+        ` : (approvalInfo?.error ? `
+          <div class="alert alert-warn" style="margin-bottom:8px;">
+            <div class="text-xs">
+              <strong>Sin enlace de aprobación:</strong> ${escapeHtml(approvalInfo.error)}. Puedes enviar el correo normal o revisar que el script <span class="mono">quote_approval.sql</span> esté ejecutado en Supabase.
+            </div>
+          </div>
+        ` : '')}
         <div class="alert alert-info" style="margin-bottom:0;">
           <div class="text-xs">
             <strong>Archivo PDF:</strong> <span class="mono">Cotizacion-${escapeHtml(quote.folio)}.pdf</span>.
@@ -806,11 +907,16 @@ function openSendQuoteEmailModal(quote, onSent) {
         // Guardar preferencia de servidor de correo para esta empresa
         store.updateCompanyConfig({ emailProvider: provider.id });
 
+        const emailHtml = provider.isCloudAuto && approvalUrl
+          ? buildQuoteApprovalEmailHtml({ bodyText: body, approvalUrl, company: tenant.company, folio: quote.folio })
+          : '';
+
         const res = await sendEmailWithOptionalPdf({
           provider,
           to,
           subject,
           body,
+          html: emailHtml,
           htmlContent: buildQuotePrintableHTML(quote),
           fileName: `Cotizacion-${quote.folio}`,
           category: 'Cotizaciones',
@@ -977,33 +1083,15 @@ export function renderQuotes(container, { navigate, params = {} }) {
       const cli = tenant.clients.find((c) => c.id === q.clientId);
       const calc = calcTotals(q.items, region.taxRate, q.discount || null, q.taxMode || 'add');
       const isCloud = Boolean(store.getState().session?.isCloud);
-      let token = q.approvalToken || '';
-
       btn.disabled = true;
-      if (isCloud) {
-        const res = await createOrGetQuoteLink(q.id);
-        btn.disabled = false;
-        if (!res?.ok || !res.token) {
-          showToast(res?.error || 'No se pudo generar el enlace de aprobación.', 'danger', 5500);
-          return;
-        }
-        token = res.token;
-        if (q.approvalToken !== token) {
-          q.approvalToken = token;
-          store.persist();
-        }
-      } else {
-        btn.disabled = false;
-        if (!token) {
-          const arr = new Uint8Array(12);
-          crypto.getRandomValues(arr);
-          token = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
-          q.approvalToken = token;
-          store.persist();
-        }
+      const linkInfo = await ensureQuoteApprovalUrl(q);
+      btn.disabled = false;
+      if (!linkInfo.ok || !linkInfo.url) {
+        showToast(linkInfo.error || 'No se pudo generar el enlace de aprobación.', 'danger', 5500);
+        return;
       }
 
-      const approvalUrl = buildQuoteApprovalUrl(token);
+      const approvalUrl = linkInfo.url;
       const shareText = `Hola ${cli?.contactName || cli?.businessName || ''}, te compartimos la cotización ${q.folio} de ${tenant.company.name} por ${formatMoney(calc.total, region)} (vigente al ${formatDate(q.validUntil, region.locale)}).\n\nPuedes revisarla y aprobarla en línea aquí:\n${approvalUrl}`;
       const waUrl = buildWhatsAppUrl(cli?.whatsapp, shareText, region.phonePrefix);
 
@@ -1047,10 +1135,12 @@ export function renderQuotes(container, { navigate, params = {} }) {
             const ebtn = e.currentTarget;
             ebtn.disabled = true;
             ebtn.textContent = 'Enviando...';
+            const mailText = `${shareText}\n\nSaludos,\n${tenant.company.name}`;
             const mailRes = await sendCloudEmail({
               to: cli.email,
               subject: `Cotización ${q.folio} para aprobación en línea — ${tenant.company.name}`,
-              text: `${shareText}\n\nSaludos,\n${tenant.company.name}`,
+              text: mailText,
+              html: buildQuoteApprovalEmailHtml({ bodyText: mailText, approvalUrl, company: tenant.company, folio: q.folio }),
               replyTo: tenant.company.email || '',
               fromName: tenant.company.name || 'Plaggo MIP'
             });
@@ -1085,9 +1175,13 @@ export function renderQuotes(container, { navigate, params = {} }) {
     });
   });
   container.querySelectorAll('[data-email-qt]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const q = tenant.quotes.find((item) => item.id === btn.dataset.emailQt);
-      if (q) openSendQuoteEmailModal(q, () => renderQuotes(container, { navigate }));
+      if (!q) return;
+      btn.disabled = true;
+      const approvalInfo = await ensureQuoteApprovalUrl(q);
+      btn.disabled = false;
+      openSendQuoteEmailModal(q, () => renderQuotes(container, { navigate }), approvalInfo);
     });
   });
   container.querySelectorAll('[data-edit-qt]').forEach((btn) => {
@@ -1108,7 +1202,13 @@ export function renderQuotes(container, { navigate, params = {} }) {
       if (!q) return;
       const cli = tenant.clients.find((c) => c.id === q.clientId);
       const calc = calcTotals(q.items, region.taxRate, q.discount || null, q.taxMode || 'add');
-      const waMsg = `Hola ${cli?.contactName || ''}, te enviamos la cotización ${q.folio} de ${tenant.company.name} por ${formatMoney(calc.total, region)} (${region.taxName} ${region.taxRate}% incluido), vigente al ${formatDate(q.validUntil, region.locale)}.`;
+      btn.disabled = true;
+      const approvalInfo = await ensureQuoteApprovalUrl(q);
+      btn.disabled = false;
+      const waMsg = [
+        `Hola ${cli?.contactName || ''}, te enviamos la cotización ${q.folio} de ${tenant.company.name} por ${formatMoney(calc.total, region)} (${region.taxName} ${region.taxRate}% incluido), vigente al ${formatDate(q.validUntil, region.locale)}.`,
+        approvalInfo.ok && approvalInfo.url ? `\n\nPuedes revisarla y aprobarla en línea aquí:\n${approvalInfo.url}` : ''
+      ].join('');
 
       // En celular con Web Share API adjunta el PDF directo; en PC descarga el PDF y abre WhatsApp del cliente
       const waUrl = buildWhatsAppUrl(cli?.whatsapp, waMsg, region.phonePrefix);
