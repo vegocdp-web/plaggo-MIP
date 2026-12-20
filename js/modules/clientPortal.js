@@ -6,11 +6,15 @@ import { getCountryConfig } from '../regions.js';
 import { store } from '../store.js';
 import {
   deleteCloudClientDocument,
+  fetchClientPortalRequests,
   fetchCloudClientDocuments,
   fetchTenantClientPortals,
+  fetchTenantClientRequests,
   getClientDocPublicUrl,
   sendCloudEmail,
+  submitClientPortalRequest,
   toggleCloudClientDocumentVisibility,
+  updateTenantClientRequest,
   uploadAndSaveClientDocument,
   upsertCloudClientPortal
 } from '../supabaseClient.js';
@@ -28,6 +32,8 @@ import {
 import { applyBrandingTheme } from './customization.js';
 
 let portalTab = 'overview';
+let portalRequestsLoadedKey = '';
+let portalRequestsLoading = false;
 let portalsCache = new Map();
 let portalsCacheTenantId = '';
 let portalsLoaded = false;
@@ -446,7 +452,19 @@ export function renderClientPortalPinGate(root, { companyName = 'Proveedor MIP',
   });
 }
 
-export function renderClientPortalView(root, { data, authMode = 'link', onExit }) {
+const REQUEST_TYPE_LABELS = {
+  plaga: 'Actividad / Avistamiento de Plaga',
+  visita: 'Solicitar Visita / Refuerzo',
+  peticion: 'Petición Especial / Comentario'
+};
+
+const REQUEST_STATUS_LABELS = {
+  nuevo: { label: 'Enviado / Nuevo', badge: 'badge-info' },
+  en_atencion: { label: 'En atención', badge: 'badge-warn' },
+  resuelto: { label: 'Resuelto', badge: 'badge-ok' }
+};
+
+export function renderClientPortalView(root, { data, authMode = 'link', authCreds = null, onExit }) {
   const company = data.company || {};
   const client = data.client || {};
   const portal = data.portal || {};
@@ -456,11 +474,28 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
   const wos = Array.isArray(data.workOrders) ? data.workOrders : [];
   const auditDocs = Array.isArray(data.auditDocuments) ? data.auditDocuments : [];
   const clientDocs = Array.isArray(data.clientDocuments) ? data.clientDocuments : [];
+  const clientRequests = Array.isArray(data.clientRequests) ? data.clientRequests : [];
   const quotes = Array.isArray(data.quotes) ? data.quotes : [];
   const invoices = Array.isArray(data.invoices) ? data.invoices : [];
   const branches = Array.isArray(client.branches) ? client.branches : [];
   const showBilling = Boolean(portal.showBilling);
   const showTrends = portal.showTrends !== false;
+
+  const credsKey = `${authCreds?.token || ''}|${authCreds?.email || ''}|${client.id || ''}`;
+  if ((authCreds?.token || authCreds?.email) && portalRequestsLoadedKey !== credsKey && !portalRequestsLoading) {
+    portalRequestsLoading = true;
+    fetchClientPortalRequests(authCreds).then((res) => {
+      portalRequestsLoading = false;
+      portalRequestsLoadedKey = credsKey;
+      if (res?.ok && Array.isArray(res.requests)) {
+        data.clientRequests = res.requests;
+        renderClientPortalView(root, { data, authMode, authCreds, onExit });
+      }
+    }).catch(() => {
+      portalRequestsLoading = false;
+      portalRequestsLoadedKey = credsKey;
+    });
+  }
 
   if (portalTab === 'billing' && !showBilling) portalTab = 'overview';
   if (portalTab === 'trends' && !showTrends) portalTab = 'overview';
@@ -493,7 +528,8 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            ${waUrl ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener">${icon('message-circle', 14)} Contactar Proveedor</a>` : ''}
+            <button type="button" class="btn btn-primary btn-sm" id="portal-quick-request-btn">${icon('megaphone', 14)} Reportar Plaga / Petición</button>
+            ${waUrl ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener">${icon('message-circle', 14)} WhatsApp</a>` : ''}
             ${company.email ? `<a class="btn btn-sm" href="mailto:${encodeURIComponent(company.email)}">${icon('mail', 14)} Correo</a>` : ''}
             <button type="button" class="btn btn-sm" id="portal-exit-btn">${authMode === 'credentials' ? 'Cerrar sesión' : 'Salir'}</button>
           </div>
@@ -530,6 +566,7 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
           <button type="button" class="tab-btn ${portalTab === 'reports' ? 'active' : ''}" data-portal-tab="reports">${icon('clipboard-list', 14)} Reportes (${reports.length})</button>
           <button type="button" class="tab-btn ${portalTab === 'audit' ? 'active' : ''}" data-portal-tab="audit">${icon('folder-check', 14)} Carpeta Sanitaria (${auditDocs.length})</button>
           <button type="button" class="tab-btn ${portalTab === 'clientDocs' ? 'active' : ''}" data-portal-tab="clientDocs">${icon('file-text', 14)} Facturas y Documentos (${clientDocs.length})</button>
+          <button type="button" class="tab-btn ${portalTab === 'requests' ? 'active' : ''}" data-portal-tab="requests">${icon('megaphone', 14)} Reportar / Peticiones (${clientRequests.length})</button>
           ${showTrends ? `<button type="button" class="tab-btn ${portalTab === 'trends' ? 'active' : ''}" data-portal-tab="trends">${icon('trending-up', 14)} Tendencias</button>` : ''}
           ${showBilling ? `<button type="button" class="tab-btn ${portalTab === 'billing' ? 'active' : ''}" data-portal-tab="billing">${icon('receipt', 14)} Cotizaciones y Facturas (${quotes.length + invoices.length})</button>` : ''}
         </div>
@@ -783,20 +820,200 @@ export function renderClientPortalView(root, { data, authMode = 'link', onExit }
             </div>
           </div>
         ` : ''}
+
+        ${portalTab === 'requests' ? `
+          <div class="grid-2" style="align-items:start;">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title" style="margin:0;">Enviar Reporte de Plaga o Petición</h3>
+              </div>
+              <p class="text-xs text-muted" style="margin-bottom:12px;">
+                Comunica cualquier avistamiento de plaga, solicitud de visita o petición especial directamente al panel de <strong>${escapeHtml(company.name || 'tu proveedor')}</strong>.
+              </p>
+              <form id="portal-request-form">
+                <div class="form-group">
+                  <label class="form-label">Tipo de comunicación *</label>
+                  <select class="select" name="requestType" required>
+                    <option value="plaga">Actividad / Avistamiento de plaga</option>
+                    <option value="visita">Solicitar visita o refuerzo</option>
+                    <option value="peticion">Petición especial / Comentario</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label">Urgencia *</label>
+                    <select class="select" name="urgency" required>
+                      <option value="normal">Normal</option>
+                      <option value="urgente">Urgente (atención pronta)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Sucursal / Área</label>
+                    <select class="select" name="branchName">
+                      <option value="">General / Todas</option>
+                      ${branches.map((br) => `<option value="${escapeHtml(br.name)}">${escapeHtml(br.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Tu nombre *</label>
+                  <input class="input" name="senderName" required value="${escapeHtml(client.contactName || '')}" placeholder="Ej. Gerente de Sucursal">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Describe lo ocurrido o tu petición *</label>
+                  <textarea class="textarea" name="message" rows="4" required placeholder="Ej. Se detectó actividad de cucaracha en área de cocina / Necesitamos refuerzo el viernes por la mañana..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" id="portal-submit-request-btn">${icon('megaphone', 15)} Enviar a ${escapeHtml(company.name || 'Proveedor')}</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title" style="margin:0;">Tus Reportes y Peticiones (${clientRequests.length})</h3>
+              </div>
+              ${clientRequests.length === 0 ? `
+                <p class="text-sm text-muted">Aún no has enviado reportes ni peticiones desde el portal.</p>
+              ` : `
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  ${clientRequests.map((req) => {
+                    const st = REQUEST_STATUS_LABELS[req.status] || REQUEST_STATUS_LABELS.nuevo;
+                    return `
+                      <div class="card" style="padding:12px;background:var(--surface-alt);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span class="mono fw-700 text-xs">${escapeHtml(req.folio || 'SOL')}</span>
+                            <span class="badge ${req.urgency === 'urgente' ? 'badge-danger' : 'badge-primary'}">${req.urgency === 'urgente' ? 'Urgente' : 'Normal'}</span>
+                            <span class="badge ${st.badge}">${escapeHtml(st.label)}</span>
+                          </div>
+                          <span class="text-xs text-muted">${req.created_at ? escapeHtml(formatDateTime(req.created_at, region.locale)) : ''}</span>
+                        </div>
+                        <div class="fw-600 text-xs" style="color:var(--primary);margin-bottom:3px;">
+                          ${escapeHtml(REQUEST_TYPE_LABELS[req.request_type] || 'Petición')}
+                          ${req.branch_name ? ` · ${escapeHtml(req.branch_name)}` : ''}
+                        </div>
+                        <div class="text-sm" style="white-space:pre-line;">${escapeHtml(req.message || '')}</div>
+                        ${req.sender_name ? `<div class="text-xs text-muted" style="margin-top:4px;">Enviado por: ${escapeHtml(req.sender_name)}</div>` : ''}
+                        ${req.provider_notes ? `
+                          <div class="alert alert-ok" style="margin-top:8px;margin-bottom:0;padding:8px 10px;">
+                            <div class="text-xs"><strong>Respuesta de ${escapeHtml(company.name || 'tu proveedor')}:</strong> ${escapeHtml(req.provider_notes)}</div>
+                          </div>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        ` : ''}
       </main>
     </div>
   `;
 
   root.querySelector('#portal-exit-btn')?.addEventListener('click', () => {
     portalTab = 'overview';
+    portalRequestsLoadedKey = '';
     if (typeof onExit === 'function') onExit();
+  });
+
+  root.querySelector('#portal-quick-request-btn')?.addEventListener('click', () => {
+    portalTab = 'requests';
+    renderClientPortalView(root, { data, authMode, authCreds, onExit });
   });
 
   root.querySelectorAll('[data-portal-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       portalTab = btn.dataset.portalTab;
-      renderClientPortalView(root, { data, authMode, onExit });
+      renderClientPortalView(root, { data, authMode, authCreds, onExit });
     });
+  });
+
+  root.querySelector('#portal-request-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const submitBtn = root.querySelector('#portal-submit-request-btn');
+    const fd = new FormData(form);
+    const requestType = String(fd.get('requestType') || 'plaga');
+    const urgency = String(fd.get('urgency') || 'normal');
+    const branchName = String(fd.get('branchName') || '').trim();
+    const senderName = String(fd.get('senderName') || '').trim();
+    const message = String(fd.get('message') || '').trim();
+    if (!message) return;
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Enviando...';
+    }
+
+    if (authCreds?.token || authCreds?.email) {
+      const res = await submitClientPortalRequest({
+        ...authCreds,
+        requestType,
+        urgency,
+        branchName,
+        senderName,
+        message
+      });
+      if (!res?.ok || !res.request) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = `${icon('megaphone', 15)} Enviar a ${escapeHtml(company.name || 'Proveedor')}`;
+        }
+        showToast(res?.error || 'No se pudo enviar tu reporte. Verifica que el módulo esté activo en Supabase.', 'danger', 5500);
+        return;
+      }
+
+      data.clientRequests = [res.request, ...(Array.isArray(data.clientRequests) ? data.clientRequests : [])];
+      if (res.companyEmail) {
+        sendCloudEmail({
+          to: res.companyEmail,
+          subject: `${urgency === 'urgente' ? '[URGENTE] ' : ''}${REQUEST_TYPE_LABELS[requestType] || 'Reporte'} — ${res.clientName || client.businessName || 'Cliente'} (${res.request.folio})`,
+          text: [
+            `Hola equipo de ${res.companyName || company.name || ''},`,
+            '',
+            `El cliente "${res.clientName || client.businessName || 'Cliente'}" envió un nuevo reporte desde el Portal de Clientes:`,
+            `Folio: ${res.request.folio}`,
+            `Tipo: ${REQUEST_TYPE_LABELS[requestType] || requestType}`,
+            `Urgencia: ${urgency === 'urgente' ? 'URGENTE' : 'Normal'}`,
+            branchName ? `Sucursal: ${branchName}` : '',
+            senderName ? `Contacto: ${senderName}` : '',
+            '',
+            `Mensaje:`,
+            message,
+            '',
+            `Ingresa a https://plaggo.app -> Clientes -> Solicitudes para atenderlo.`
+          ].filter(Boolean).join('\n'),
+          fromName: 'Plaggo MIP — Portal de Clientes'
+        }).catch(() => {});
+      }
+      showToast(`¡Enviado! Folio ${res.request.folio}. Tu proveedor ya fue notificado.`, 'ok', 5000);
+      renderClientPortalView(root, { data, authMode, authCreds, onExit });
+      return;
+    }
+
+    const tenant = store.getActiveTenant();
+    const localReq = {
+      id: `req-${Date.now()}`,
+      client_id: client.id,
+      folio: `SOL-${new Date().getFullYear()}-${String((tenant?.clientRequests?.length || 0) + 1).padStart(3, '0')}`,
+      request_type: requestType,
+      urgency,
+      branch_name: branchName,
+      sender_name: senderName,
+      message,
+      status: 'nuevo',
+      provider_notes: '',
+      work_order_id: '',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    if (tenant) {
+      tenant.clientRequests = [localReq, ...(tenant.clientRequests || [])];
+      store.persist();
+    }
+    data.clientRequests = [localReq, ...(Array.isArray(data.clientRequests) ? data.clientRequests : [])];
+    showToast(`Reporte ${localReq.folio} enviado (Demo local).`, 'ok', 4500);
+    renderClientPortalView(root, { data, authMode, authCreds, onExit });
   });
 
   root.querySelectorAll('[data-portal-cert]').forEach((btn) => {
@@ -866,7 +1083,8 @@ export function buildLocalClientPortalPayload(clientId) {
       auditDocuments: tenant.auditDocuments || [],
       clientDocuments: (client.documents || []).filter((d) => d.visible_in_portal !== false),
       quotes: p.showBilling ? (tenant.quotes || []).filter((q) => q.clientId === client.id) : [],
-      invoices: p.showBilling ? (tenant.invoices || []).filter((i) => i.clientId === client.id) : []
+      invoices: p.showBilling ? (tenant.invoices || []).filter((i) => i.clientId === client.id) : [],
+      clientRequests: (tenant.clientRequests || []).filter((r) => r.client_id === client.id)
     };
   }
   return null;
@@ -1417,6 +1635,119 @@ export async function renderClientDocumentsTab(container, client) {
       }
       showToast('Documento eliminado.', 'ok');
       renderClientDocumentsTab(container, client);
+    });
+  });
+}
+
+export async function renderClientRequestsTab(container, client, { navigate } = {}) {
+  const tenant = store.getActiveTenant();
+  const region = store.getRegion();
+  const isCloud = Boolean(store.getState().session?.isCloud);
+
+  container.innerHTML = `<div class="card"><div class="text-sm text-muted">Cargando reportes y peticiones del cliente...</div></div>`;
+
+  let list = [];
+  if (isCloud) {
+    const res = await fetchTenantClientRequests();
+    if (!res?.ok && res?.error) {
+      container.innerHTML = `
+        <div class="alert alert-danger">
+          <div>
+            <strong>Falta ejecutar el script de Buzón de Clientes en Supabase</strong>
+            <div class="text-xs" style="margin-top:4px;">Abre <strong>Supabase → SQL Editor → + New query</strong>, pega <span class="mono">supabase/client_requests.sql</span> y presiona <strong>Run</strong>.</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+    if (res?.ok && Array.isArray(res.requests)) {
+      tenant.clientRequests = res.requests;
+      list = res.requests.filter((r) => r.client_id === client.id);
+    }
+  } else {
+    list = (tenant.clientRequests || []).filter((r) => r.client_id === client.id);
+  }
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title" style="margin:0;">Buzón de Reportes y Peticiones (${list.length})</h3>
+          <div class="text-xs text-muted">Avisos de plaga, solicitudes de visita y peticiones enviadas por este cliente desde su Portal.</div>
+        </div>
+      </div>
+
+      ${list.length === 0 ? `
+        <div class="alert alert-info" style="margin-bottom:0;">
+          <div class="text-xs">Este cliente aún no ha enviado reportes de plagas ni peticiones desde su Portal de Clientes.</div>
+        </div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${list.map((req) => {
+            const st = REQUEST_STATUS_LABELS[req.status] || REQUEST_STATUS_LABELS.nuevo;
+            return `
+              <div class="card" style="padding:14px;background:var(--surface-alt);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="mono fw-700">${escapeHtml(req.folio || 'SOL')}</span>
+                    <span class="badge ${req.urgency === 'urgente' ? 'badge-danger' : 'badge-primary'}">${req.urgency === 'urgente' ? 'Urgente' : 'Normal'}</span>
+                    <span class="badge ${st.badge}">${escapeHtml(st.label)}</span>
+                    <span class="badge">${escapeHtml(REQUEST_TYPE_LABELS[req.request_type] || 'Petición')}</span>
+                    ${req.branch_name ? `<span class="text-xs text-muted">· ${escapeHtml(req.branch_name)}</span>` : ''}
+                  </div>
+                  <span class="text-xs text-muted">${req.created_at ? escapeHtml(formatDateTime(req.created_at, region.locale)) : ''}</span>
+                </div>
+                <div class="text-sm" style="white-space:pre-line;margin-bottom:6px;">${escapeHtml(req.message || '')}</div>
+                ${req.sender_name ? `<div class="text-xs text-muted" style="margin-bottom:8px;">Reportó: <strong>${escapeHtml(req.sender_name)}</strong></div>` : ''}
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+                  <input class="input" style="flex:1;min-width:220px;" data-req-note="${escapeHtml(req.id)}" value="${escapeHtml(req.provider_notes || '')}" placeholder="Escribe una respuesta o nota (el cliente la verá en su portal)">
+                  <button type="button" class="btn btn-sm" data-req-save="${escapeHtml(req.id)}" data-req-status="en_atencion">Marcar En Atención</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-req-save="${escapeHtml(req.id)}" data-req-status="resuelto">Marcar Resuelto</button>
+                  ${typeof navigate === 'function' ? `<button type="button" class="btn btn-sm" data-req-wo="${escapeHtml(req.id)}">${icon('clipboard-list', 13)} Crear OT</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    </div>
+  `;
+
+  container.querySelectorAll('[data-req-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const reqId = btn.dataset.reqSave;
+      const nextStatus = btn.dataset.reqStatus || 'en_atencion';
+      const noteInput = container.querySelector(`[data-req-note="${reqId}"]`);
+      const providerNotes = String(noteInput?.value || '').trim();
+      btn.disabled = true;
+
+      if (isCloud) {
+        const res = await updateTenantClientRequest({ requestId: reqId, status: nextStatus, providerNotes });
+        if (!res?.ok) {
+          btn.disabled = false;
+          showToast(res?.error || 'No se pudo actualizar.', 'danger');
+          return;
+        }
+        const idx = (tenant.clientRequests || []).findIndex((r) => String(r.id) === String(reqId));
+        if (idx >= 0 && res.request) tenant.clientRequests[idx] = res.request;
+      } else {
+        const item = (tenant.clientRequests || []).find((r) => String(r.id) === String(reqId));
+        if (item) {
+          item.status = nextStatus;
+          item.provider_notes = providerNotes;
+          item.updated_at = new Date().toISOString();
+          store.persist();
+        }
+      }
+
+      showToast('Solicitud actualizada.', 'ok');
+      renderClientRequestsTab(container, client, { navigate });
+    });
+  });
+
+  container.querySelectorAll('[data-req-wo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (typeof navigate === 'function') navigate('workOrders', { openNew: true, prefillClientId: client.id });
     });
   });
 }

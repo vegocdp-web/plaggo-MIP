@@ -329,7 +329,7 @@ async function openClientPortalByToken(root, token, pin = '') {
 
   const res = await fetchClientPortalByToken(token, pin);
   if (res?.ok && res?.data) {
-    activePortalSession = { data: res.data, authMode: 'link' };
+    activePortalSession = { data: res.data, authMode: 'link', authCreds: { token, pin } };
     renderApp();
     return;
   }
@@ -616,7 +616,7 @@ function renderLogin(root) {
     if (res?.ok && res?.data) {
       loginError = '';
       loginInfo = '';
-      activePortalSession = { data: res.data, authMode: 'credentials' };
+      activePortalSession = { data: res.data, authMode: 'credentials', authCreds: { email, password } };
       renderApp();
       return;
     }
@@ -764,6 +764,7 @@ function renderApp() {
     renderClientPortalView(root, {
       data: activePortalSession.data,
       authMode: activePortalSession.authMode || 'link',
+      authCreds: activePortalSession.authCreds || null,
       onExit: exitClientPortal
     });
     return;
@@ -1132,7 +1133,11 @@ function renderApp() {
     btn.addEventListener('click', () => {
       markNotificationRead(tenant.id, btn.dataset.notifId);
       notifOpen = false;
-      navigate('quotes', { highlightId: btn.dataset.notifQuote || '' });
+      if (btn.dataset.notifClient) {
+        navigate('clients', { clientId: btn.dataset.notifClient, detailTab: 'requests' });
+      } else {
+        navigate('quotes', { highlightId: btn.dataset.notifQuote || '' });
+      }
     });
   });
   root.querySelector('#topbar-upload-proof-btn')?.addEventListener('click', () => {
@@ -1230,13 +1235,20 @@ store.hydrateFromCloud().then((hyd) => {
 
 async function pollClientNotifications() {
   if (document.hidden) return;
-  const res = await store.refreshQuotesFromCloud();
-  if (!res?.changed) return;
-  for (const item of res.newResponses || []) {
+  const [res, reqRes] = await Promise.all([
+    store.refreshQuotesFromCloud(),
+    store.refreshClientRequestsFromCloud()
+  ]);
+  if (!res?.changed && !reqRes?.changed) return;
+  for (const item of res?.newResponses || []) {
     const label = item.approvedOnline
       ? `¡${item.clientName} aprobó la cotización ${item.folio}!`
       : `${item.clientName} pidió cambios en ${item.folio}`;
     showToast(label, item.approvedOnline ? 'ok' : 'warn', 6500);
+  }
+  for (const req of reqRes?.newRequests || []) {
+    const prefix = req.urgency === 'urgente' ? '🚨 URGENTE: ' : '📩 ';
+    showToast(`${prefix}${req.clientName} envió un reporte/petición (${req.folio}).`, req.urgency === 'urgente' ? 'warn' : 'info', 7000);
   }
   renderApp();
 }

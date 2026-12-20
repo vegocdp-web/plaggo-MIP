@@ -5,6 +5,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   fetchCloudTechnicians,
   fetchPublicPlatformSettings,
+  fetchTenantClientRequests,
   getCloudSessionContext,
   loadCloudTenantRecords,
   refreshTechnicianCloud,
@@ -350,6 +351,7 @@ class PlaggoStore {
       }
       const records = await loadCloudTenantRecords(ctx.tenantRow.id);
       const techRes = await fetchCloudTechnicians();
+      const reqRes = ctx.profile.role === 'technician' ? { ok: false, requests: [] } : await fetchTenantClientRequests();
       const cfg = getCountryConfig(ctx.tenantRow.region_code || 'MX');
       const existingIdx = this.state.tenants.findIndex((t) => t.id === ctx.tenantRow.id);
       const baseCompany = {
@@ -410,6 +412,7 @@ class PlaggoStore {
         archivedDocuments: records?.archivedDocuments || [],
         serviceCatalog: records?.serviceCatalog || [],
         labCatalogCustom: records?.labCatalogCustom || [],
+        clientRequests: reqRes?.ok && Array.isArray(reqRes.requests) ? reqRes.requests : [],
         syncQueue: []
       };
       if (existingIdx >= 0) {
@@ -499,6 +502,50 @@ class PlaggoStore {
       return { changed, newResponses };
     } catch {
       return { changed: false, newResponses: [] };
+    }
+  }
+
+  async refreshClientRequestsFromCloud() {
+    if (!this.state.session?.isCloud || this.state.role === 'technician' || this.isOffline()) return { changed: false, newRequests: [] };
+    try {
+      const res = await fetchTenantClientRequests();
+      if (!res?.ok || !Array.isArray(res.requests)) return { changed: false, newRequests: [] };
+      const tenant = this.getActiveTenant();
+      if (!tenant) return { changed: false, newRequests: [] };
+
+      const prevList = Array.isArray(tenant.clientRequests) ? tenant.clientRequests : [];
+      const prevMap = new Map(prevList.map((r) => [r.id, r]));
+      const newRequests = [];
+      let changed = res.requests.length !== prevList.length;
+
+      for (const nextR of res.requests) {
+        const prevR = prevMap.get(nextR.id);
+        if (!prevR) {
+          changed = true;
+          if (nextR.status === 'nuevo') {
+            const client = (tenant.clients || []).find((c) => c.id === nextR.client_id);
+            newRequests.push({
+              ...nextR,
+              clientName: client?.businessName || 'Cliente'
+            });
+          }
+        } else if (`${prevR.status}|${prevR.provider_notes}|${prevR.updated_at}` !== `${nextR.status}|${nextR.provider_notes}|${nextR.updated_at}`) {
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        tenant.clientRequests = res.requests;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        } catch {
+          // Ignorar cuota localStorage
+        }
+        saveStateToIDB(this.state);
+      }
+      return { changed, newRequests };
+    } catch {
+      return { changed: false, newRequests: [] };
     }
   }
 

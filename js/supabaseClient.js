@@ -785,3 +785,68 @@ export async function respondPublicQuote({ token, decision, signerName = '', not
   if (error) return { ok: false, error: error.message || 'No se pudo registrar tu respuesta.' };
   return data || { ok: false, error: 'Respuesta inválida.' };
 }
+
+// ============================================================================
+// Buzón de Reportes y Peticiones de Clientes (Portal -> Proveedor)
+// ============================================================================
+export async function fetchClientPortalRequests({ token = '', pin = '', email = '', password = '' }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.', requests: [] };
+  const { data, error } = await sb.rpc('get_client_portal_requests', {
+    p_token: String(token || '').trim(),
+    p_pin: String(pin || '').trim(),
+    p_email: String(email || '').trim(),
+    p_password: String(password || '')
+  });
+  if (error) return { ok: false, error: error.message || 'Falta ejecutar supabase/client_requests.sql.', requests: [] };
+  return data || { ok: false, requests: [] };
+}
+
+export async function submitClientPortalRequest({
+  token = '',
+  pin = '',
+  email = '',
+  password = '',
+  requestType = 'plaga',
+  urgency = 'normal',
+  branchName = '',
+  senderName = '',
+  message = ''
+}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('submit_client_portal_request', {
+    p_token: String(token || '').trim(),
+    p_pin: String(pin || '').trim(),
+    p_email: String(email || '').trim(),
+    p_password: String(password || ''),
+    p_request_type: String(requestType || 'plaga'),
+    p_urgency: String(urgency || 'normal'),
+    p_branch_name: String(branchName || '').trim(),
+    p_sender_name: String(senderName || '').trim(),
+    p_message: String(message || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo enviar el reporte o petición.' };
+  return data || { ok: false, error: 'Respuesta inválida.' };
+}
+
+export async function fetchTenantClientRequests() {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, requests: [] };
+  const { data, error } = await sb.rpc('get_tenant_client_requests');
+  if (error) return { ok: false, error: error.message || '', requests: [] };
+  return data || { ok: false, requests: [] };
+}
+
+export async function updateTenantClientRequest({ requestId, status, providerNotes = '', workOrderId = '' }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('update_tenant_client_request', {
+    p_request_id: String(requestId || ''),
+    p_status: String(status || 'en_atencion'),
+    p_provider_notes: String(providerNotes || ''),
+    p_work_order_id: String(workOrderId || '')
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo actualizar la solicitud.' };
+  return data || { ok: false, error: 'No se pudo actualizar.' };
+}

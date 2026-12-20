@@ -83,6 +83,30 @@ export function buildClientNotifications(tenant) {
     }
   }
 
+  for (const r of (tenant.clientRequests || [])) {
+    const client = clients.find((c) => c.id === r.client_id);
+    const clientName = client?.businessName || 'Cliente';
+    const typeLabel = r.request_type === 'plaga'
+      ? 'Reporte de plaga'
+      : (r.request_type === 'visita' ? 'Solicitud de visita' : 'Petición de cliente');
+    const stamp = r.created_at || r.updated_at || '';
+    const id = `req:${r.id}:${r.created_at || ''}`;
+    list.push({
+      id,
+      kind: r.urgency === 'urgente' ? 'urgent_req' : 'request',
+      route: 'clients',
+      clientId: r.client_id,
+      quoteId: '',
+      folio: r.folio || 'SOL',
+      clientName,
+      notes: r.message || '',
+      title: `${typeLabel}${r.urgency === 'urgente' ? ' (URGENTE)' : ''} · ${r.folio || ''}`,
+      summary: `${clientName}${r.branch_name ? ` · ${r.branch_name}` : ''}${r.sender_name ? ` · ${r.sender_name}` : ''}`,
+      timestamp: stamp,
+      unread: !readSet.has(id)
+    });
+  }
+
   list.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   return list;
 }
@@ -112,9 +136,11 @@ export function renderNotificationsBellHTML(tenant, locale = 'es-MX', isOpen = f
                 Cuando un cliente apruebe una cotización o envíe comentarios en línea, aparecerá aquí.
               </div>
             ` : items.slice(0, 20).map((n) => `
-              <button type="button" class="notif-item ${n.unread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}" data-notif-quote="${escapeHtml(n.quoteId)}">
+              <button type="button" class="notif-item ${n.unread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}" data-notif-quote="${escapeHtml(n.quoteId || '')}" data-notif-client="${escapeHtml(n.clientId || '')}">
                 <div class="notif-item-top">
-                  <span class="badge ${n.kind === 'approved' ? 'badge-ok' : 'badge-warn'}">${n.kind === 'approved' ? 'Aprobada' : 'Cambios'}</span>
+                  <span class="badge ${n.kind === 'approved' ? 'badge-ok' : (n.kind === 'urgent_req' ? 'badge-danger' : (n.kind === 'request' ? 'badge-info' : 'badge-warn'))}">
+                    ${n.kind === 'approved' ? 'Aprobada' : (n.kind === 'urgent_req' ? 'Urgente' : (n.kind === 'request' ? 'Portal Cliente' : 'Cambios'))}
+                  </span>
                   <span class="text-xs text-muted">${n.timestamp ? escapeHtml(formatDateTime(n.timestamp, locale)) : ''}</span>
                 </div>
                 <div class="fw-600" style="font-size:12.5px;margin-top:4px;">${escapeHtml(n.title)}</div>

@@ -5,7 +5,7 @@ import { renderQRCodeSVG } from '../qr.js';
 import { INTERNATIONAL_STANDARDS } from '../regions.js';
 import { store } from '../store.js';
 import { addDaysISO, escapeHtml, formatDate, formatMoney, todayISO } from '../utils.js';
-import { renderClientDocumentsTab, renderClientPortalConfigTab } from './clientPortal.js';
+import { renderClientDocumentsTab, renderClientPortalConfigTab, renderClientRequestsTab } from './clientPortal.js';
 
 let searchTerm = '';
 let contractFilter = 'Todos';
@@ -271,8 +271,9 @@ export function renderClients(container, { navigate, params = {} }) {
 
   if (params.clientId) {
     selectedClientId = params.clientId;
-    detailTab = 'branches';
+    detailTab = params.detailTab || 'branches';
     params.clientId = null;
+    params.detailTab = null;
   }
 
   if (selectedClientId) {
@@ -284,6 +285,8 @@ export function renderClients(container, { navigate, params = {} }) {
       const clientWOs = tenant.workOrders.filter((w) => w.clientId === client.id);
       const clientCerts = tenant.certificates.filter((c) => c.clientId === client.id);
       const clientInvoices = tenant.invoices.filter((i) => i.clientId === client.id);
+      const clientReqs = (tenant.clientRequests || []).filter((r) => r.client_id === client.id);
+      const openReqsCount = clientReqs.filter((r) => r.status !== 'resuelto').length;
 
       container.innerHTML = `
         <div class="page-header">
@@ -325,6 +328,7 @@ export function renderClients(container, { navigate, params = {} }) {
           <button class="tab-btn ${detailTab === 'history' ? 'active' : ''}" data-tab="history">Expediente (${clientQuotes.length + clientWOs.length + clientCerts.length})</button>
           <button class="tab-btn ${detailTab === 'billing' ? 'active' : ''}" data-tab="billing">Estado de Cuenta (${clientInvoices.length})</button>
           <button class="tab-btn ${detailTab === 'documents' ? 'active' : ''}" data-tab="documents">${icon('upload', 14)} Facturas y Docs</button>
+          <button class="tab-btn ${detailTab === 'requests' ? 'active' : ''}" data-tab="requests">${icon('megaphone', 14)} Solicitudes (${openReqsCount > 0 ? `${openReqsCount} nuevas` : clientReqs.length})</button>
           <button class="tab-btn ${detailTab === 'portal' ? 'active' : ''}" data-tab="portal">${icon('globe', 14)} Portal Cliente</button>
         </div>
 
@@ -481,6 +485,7 @@ export function renderClients(container, { navigate, params = {} }) {
           </div>
         ` : ''}
         ${detailTab === 'documents' ? `<div id="client-documents-host"></div>` : ''}
+        ${detailTab === 'requests' ? `<div id="client-requests-host"></div>` : ''}
         ${detailTab === 'portal' ? `<div id="client-portal-config-host"></div>` : ''}
       `;
 
@@ -517,6 +522,12 @@ export function renderClients(container, { navigate, params = {} }) {
         const docsHost = container.querySelector('#client-documents-host');
         if (docsHost) {
           renderClientDocumentsTab(docsHost, client);
+        }
+      }
+      if (detailTab === 'requests') {
+        const reqHost = container.querySelector('#client-requests-host');
+        if (reqHost) {
+          renderClientRequestsTab(reqHost, client, { navigate });
         }
       }
       if (detailTab === 'portal') {
