@@ -749,3 +749,39 @@ export async function syncTechnicianCloudRecords(sessionToken, tenantObj) {
   if (data && data.ok === false) return { ok: false, expired: Boolean(data.expired), error: data.error };
   return { ok: true, count: data?.count || 0 };
 }
+
+// ============================================================================
+// Aprobación en línea de Cotizaciones (#quote=<TOKEN>)
+// ============================================================================
+export async function createOrGetQuoteLink(quoteId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('create_or_get_quote_link', {
+    p_quote_id: String(quoteId || '')
+  });
+  if (error) return { ok: false, error: error.message || 'Falta ejecutar supabase/quote_approval.sql en Supabase.' };
+  return data || { ok: false, error: 'No se pudo generar el enlace.' };
+}
+
+export async function fetchPublicQuoteByToken(token) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_public_quote_by_token', {
+    p_token: String(token || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo cargar la cotización.' };
+  return data || { ok: false, error: 'Enlace inválido.' };
+}
+
+export async function respondPublicQuote({ token, decision, signerName = '', notes = '' }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('respond_public_quote', {
+    p_token: String(token || '').trim(),
+    p_decision: String(decision || ''),
+    p_signer_name: String(signerName || '').trim(),
+    p_notes: String(notes || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo registrar tu respuesta.' };
+  return data || { ok: false, error: 'Respuesta inválida.' };
+}

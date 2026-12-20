@@ -3,6 +3,7 @@ import { closeModal, openModal, showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { PEST_TYPES } from '../seedData.js';
 import { store } from '../store.js';
+import { createOrGetQuoteLink, sendCloudEmail } from '../supabaseClient.js';
 import {
   addDaysISO,
   buildWhatsAppUrl,
@@ -16,6 +17,7 @@ import {
   renderCompanyDocLogo,
   todayISO
 } from '../utils.js';
+import { buildQuoteApprovalUrl } from './quoteApproval.js';
 
 function isQuoteConverted(status) {
   return status === 'OT generada' || status === 'Convertida';
@@ -938,10 +940,12 @@ export function renderQuotes(container, { navigate, params = {} }) {
                   <td>
                     <span class="badge ${quoteBadgeClass(q.status)}">${escapeHtml(displayQuoteStatus(q.status))}</span>
                     ${q.sentAt ? `<div class="text-xs text-muted" style="margin-top:3px;">Enviada${q.sentVia ? ` (${escapeHtml(q.sentVia)})` : ''}: ${formatDateTime(q.sentAt, region.locale)}</div>` : ''}
-                    ${q.approvedAt ? `<div class="text-xs text-ok" style="margin-top:2px;">Aprobada: ${formatDateTime(q.approvedAt, region.locale)}</div>` : ''}
+                    ${q.approvedAt ? `<div class="text-xs text-ok" style="margin-top:2px;">Aprobada${q.approvedOnline ? ' en línea' : ''}: ${formatDateTime(q.approvedAt, region.locale)}${q.approvedByName ? ` · ${escapeHtml(q.approvedByName)}` : ''}</div>` : ''}
+                    ${q.clientApprovalNotes ? `<div class="text-xs text-secondary" style="margin-top:2px;">💬 ${escapeHtml(q.clientApprovalNotes)}</div>` : ''}
                   </td>
                   <td>
                     <div class="table-actions">
+                      <button class="btn btn-sm btn-primary" data-link-qt="${q.id}" title="Generar y enviar enlace para que el cliente apruebe en línea">${icon('link', 14)} Link Aprobar</button>
                       <button class="btn btn-sm" data-preview-qt="${q.id}" title="Ver / Imprimir PDF">${icon('printer', 14)} PDF</button>
                       <button class="btn btn-sm" data-email-qt="${q.id}" title="Enviar por Email">${icon('mail', 14)} Email</button>
                       <button type="button" class="btn btn-sm btn-whatsapp" data-wa-qt="${q.id}" title="Descargar PDF y abrir WhatsApp del cliente">${icon('message-circle', 14)} WA</button>
@@ -966,6 +970,105 @@ export function renderQuotes(container, { navigate, params = {} }) {
 
   container.querySelector('#open-catalog-btn')?.addEventListener('click', () => openCatalogModal(() => renderQuotes(container, { navigate })));
   container.querySelector('#new-quote-btn')?.addEventListener('click', () => openQuoteModal(params.prefillClientId || null, () => renderQuotes(container, { navigate })));
+  container.querySelectorAll('[data-link-qt]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const q = tenant.quotes.find((item) => item.id === btn.dataset.linkQt);
+      if (!q) return;
+      const cli = tenant.clients.find((c) => c.id === q.clientId);
+      const calc = calcTotals(q.items, region.taxRate, q.discount || null, q.taxMode || 'add');
+      const isCloud = Boolean(store.getState().session?.isCloud);
+      let token = q.approvalToken || '';
+
+      btn.disabled = true;
+      if (isCloud) {
+        const res = await createOrGetQuoteLink(q.id);
+        btn.disabled = false;
+        if (!res?.ok || !res.token) {
+          showToast(res?.error || 'No se pudo generar el enlace de aprobación.', 'danger', 5500);
+          return;
+        }
+        token = res.token;
+        if (q.approvalToken !== token) {
+          q.approvalToken = token;
+          store.persist();
+        }
+      } else {
+        btn.disabled = false;
+        if (!token) {
+          const arr = new Uint8Array(12);
+          crypto.getRandomValues(arr);
+          token = Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+          q.approvalToken = token;
+          store.persist();
+        }
+      }
+
+      const approvalUrl = buildQuoteApprovalUrl(token);
+      const shareText = `Hola ${cli?.contactName || cli?.businessName || ''}, te compartimos la cotización ${q.folio} de ${tenant.company.name} por ${formatMoney(calc.total, region)} (vigente al ${formatDate(q.validUntil, region.locale)}).\n\nPuedes revisarla y aprobarla en línea aquí:\n${approvalUrl}`;
+      const waUrl = buildWhatsAppUrl(cli?.whatsapp, shareText, region.phonePrefix);
+
+      openModal({
+        title: `Enlace de Aprobación — ${q.folio}`,
+        size: 'md',
+        bodyHtml: `
+          <p class="text-sm text-secondary" style="margin-bottom:10px;">
+            Comparte este enlace con <strong>${escapeHtml(cli?.businessName || 'tu cliente')}</strong>. Al presionar <strong>Aprobar Cotización</strong>, el estatus cambiará automáticamente a <strong>Aprobada</strong> en tu sistema.
+          </p>
+          <div class="form-group">
+            <label class="form-label">Enlace único de aprobación</label>
+            <div style="display:flex;gap:6px;">
+              <input class="input mono text-xs" id="qt-approval-url-inp" readonly value="${escapeHtml(approvalUrl)}">
+              <button type="button" class="btn btn-sm" id="qt-copy-approval-btn" title="Copiar enlace">${icon('copy', 14)}</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <a class="btn btn-sm btn-primary" href="${escapeHtml(approvalUrl)}" target="_blank" rel="noopener">${icon('external-link', 14)} Abrir Vista Previa</a>
+            ${cli?.whatsapp ? `<a class="btn btn-sm btn-whatsapp" href="${waUrl}" target="_blank" rel="noopener" id="qt-wa-approval-btn">${icon('message-circle', 14)} Enviar por WhatsApp</a>` : ''}
+            ${cli?.email && isCloud ? `<button type="button" class="btn btn-sm" id="qt-email-approval-btn">${icon('mail', 14)} Enviar por Correo</button>` : ''}
+          </div>
+        `,
+        footerHtml: `<button type="button" class="btn" data-modal-close>Cerrar</button>`,
+        onMount(modalEl) {
+          modalEl.querySelector('#qt-copy-approval-btn')?.addEventListener('click', async () => {
+            const inp = modalEl.querySelector('#qt-approval-url-inp');
+            try {
+              await navigator.clipboard.writeText(inp.value);
+              showToast('Enlace de cotización copiado.', 'ok');
+            } catch {
+              inp.select();
+              document.execCommand('copy');
+              showToast('Enlace copiado.', 'ok');
+            }
+          });
+          modalEl.querySelector('#qt-wa-approval-btn')?.addEventListener('click', () => {
+            store.markQuoteSent(q.id, 'WhatsApp (Link)');
+          });
+          modalEl.querySelector('#qt-email-approval-btn')?.addEventListener('click', async (e) => {
+            const ebtn = e.currentTarget;
+            ebtn.disabled = true;
+            ebtn.textContent = 'Enviando...';
+            const mailRes = await sendCloudEmail({
+              to: cli.email,
+              subject: `Cotización ${q.folio} para aprobación en línea — ${tenant.company.name}`,
+              text: `${shareText}\n\nSaludos,\n${tenant.company.name}`,
+              replyTo: tenant.company.email || '',
+              fromName: tenant.company.name || 'Plaggo MIP'
+            });
+            ebtn.disabled = false;
+            ebtn.innerHTML = `${icon('mail', 14)} Enviar por Correo`;
+            if (mailRes.ok) {
+              store.markQuoteSent(q.id, 'Email (Link)');
+              showToast(`Enlace enviado por correo a ${cli.email}.`, 'ok');
+              closeModal();
+              renderQuotes(container, { navigate });
+            } else {
+              showToast(mailRes.error || 'No se pudo enviar el correo.', 'danger');
+            }
+          });
+        }
+      });
+    });
+  });
   container.querySelectorAll('[data-preview-qt]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const q = tenant.quotes.find((item) => item.id === btn.dataset.previewQt);

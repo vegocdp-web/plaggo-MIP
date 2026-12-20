@@ -18,6 +18,12 @@ import { applyBrandingTheme, renderCustomization } from './modules/customization
 import { renderDashboard } from './modules/dashboard.js';
 import { renderFieldReport } from './modules/fieldReport.js';
 import { renderInventory } from './modules/inventory.js';
+import {
+  findLocalQuoteByToken,
+  renderPublicQuoteError,
+  renderPublicQuoteLoading,
+  renderPublicQuoteView
+} from './modules/quoteApproval.js';
 import { renderQuotes } from './modules/quotes.js';
 import { renderSuperAdmin } from './modules/superAdmin.js';
 import { renderTeamSettings } from './modules/teamSettings.js';
@@ -25,7 +31,7 @@ import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
-import { fetchClientPortalByToken, fetchMyPaymentProofs, loginClientPortal, signInCloud, signInTechnicianCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
+import { fetchClientPortalByToken, fetchMyPaymentProofs, fetchPublicQuoteByToken, loginClientPortal, signInCloud, signInTechnicianCloud, signUpCloud, submitPaymentProof } from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
 
 const ADMIN_NAV = [
@@ -239,6 +245,39 @@ let loginInfo = '';
 
 let activePortalSession = null;
 let portalHashAttempted = '';
+let activeQuoteHashAttempted = '';
+
+function exitPublicQuote() {
+  activeQuoteHashAttempted = '';
+  if (window.location.hash.startsWith('#quote=')) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  applyBrandingTheme(null);
+  renderApp();
+}
+
+async function openPublicQuoteByToken(root, token) {
+  renderPublicQuoteLoading(root);
+  const localHit = findLocalQuoteByToken(token);
+  if (localHit && !store.getState().session?.isCloud) {
+    renderPublicQuoteView(root, { payload: localHit, isLocal: true, onBack: exitPublicQuote });
+    return;
+  }
+  const res = await fetchPublicQuoteByToken(token);
+  if (res?.ok) {
+    renderPublicQuoteView(root, { payload: res, isLocal: false, onBack: exitPublicQuote });
+    return;
+  }
+  if (isLocalDevCheck() && localHit) {
+    renderPublicQuoteView(root, { payload: localHit, isLocal: true, onBack: exitPublicQuote });
+    return;
+  }
+  renderPublicQuoteError(root, res?.error || 'Enlace de cotización inválido.', exitPublicQuote);
+}
+
+function isLocalDevCheck() {
+  return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+}
 
 function exitClientPortal() {
   activePortalSession = null;
@@ -702,6 +741,18 @@ function renderApp() {
   if (window.location.hash.startsWith('#verify=')) {
     renderPublicCertificateVerification(root, window.location.hash.slice(8));
     return;
+  }
+
+  if (window.location.hash.startsWith('#quote=')) {
+    const qToken = decodeURIComponent(window.location.hash.slice(7).trim());
+    if (qToken && activeQuoteHashAttempted !== qToken) {
+      activeQuoteHashAttempted = qToken;
+      const aiHost = document.getElementById('ai-assistant-root');
+      if (aiHost) aiHost.innerHTML = '';
+      openPublicQuoteByToken(root, qToken);
+      return;
+    }
+    if (qToken) return;
   }
 
   if (activePortalSession?.data) {
