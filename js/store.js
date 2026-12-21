@@ -577,6 +577,57 @@ class PlaggoStore {
     }
   }
 
+  async refreshTechnicianFromCloud() {
+    if (!this.state.session?.isCloudTech || !this.state.session?.techSessionToken || this.isOffline()) {
+      return { changed: false, newOrders: [] };
+    }
+    if (this.cloudSyncState === 'syncing') return { changed: false, newOrders: [] };
+    try {
+      const techRes = await refreshTechnicianCloud(this.state.session.techSessionToken);
+      if (techRes?.expired) {
+        this.logout();
+        return { changed: true, expired: true, newOrders: [] };
+      }
+      if (!techRes?.ok || !techRes?.payload) return { changed: false, newOrders: [] };
+
+      const prevTenant = this.getActiveTenant();
+      const prevWoIds = new Set((prevTenant?.workOrders || []).map((w) => w.id));
+      const prevInvCount = (prevTenant?.inventory || []).length;
+      const prevClientsJson = JSON.stringify((prevTenant?.clients || []).map((c) => ({
+        id: c.id,
+        st: (c.branches || []).reduce((n, b) => n + ((b.stations || []).length), 0)
+      })));
+
+      const nextRecords = techRes.payload.records || {};
+      const nextWOs = Array.isArray(nextRecords.workOrders) ? nextRecords.workOrders : [];
+      const myTechId = prevTenant?.currentTechId || techRes.payload.technician?.id || '';
+      const newOrders = nextWOs
+        .filter((w) => !prevWoIds.has(w.id) && (!myTechId || w.technicianId === myTechId) && w.status !== 'Completada' && w.status !== 'Cancelada')
+        .map((w) => {
+          const cli = (nextRecords.clients || []).find((c) => c.id === w.clientId);
+          return { id: w.id, folio: w.folio || 'OT', clientName: cli?.businessName || 'Cliente' };
+        });
+
+      const nextInvCount = Array.isArray(nextRecords.inventory) ? nextRecords.inventory.length : prevInvCount;
+      const nextClientsJson = JSON.stringify((nextRecords.clients || []).map((c) => ({
+        id: c.id,
+        st: (c.branches || []).reduce((n, b) => n + ((b.stations || []).length), 0)
+      })));
+
+      const changed = newOrders.length > 0 ||
+        nextWOs.length !== prevWoIds.size ||
+        nextInvCount !== prevInvCount ||
+        nextClientsJson !== prevClientsJson;
+
+      if (changed) {
+        this.applyCloudTechnicianPayload(this.state.session.techSessionToken, techRes.payload);
+      }
+      return { changed, newOrders, invChanged: nextInvCount !== prevInvCount };
+    } catch {
+      return { changed: false, newOrders: [] };
+    }
+  }
+
   subscribe(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

@@ -46,7 +46,7 @@ import {
   submitPaymentProof,
   upsertCloudClientPortal
 } from './supabaseClient.js';
-import { decodeVerifyPayload, escapeHtml, formatDate } from './utils.js';
+import { decodeVerifyPayload, escapeHtml, formatDate, playNotificationTone } from './utils.js';
 
 const ADMIN_NAV = [
   { id: 'dashboard', label: 'Resumen y Agenda', icon: 'layout-dashboard', section: 'Operación' },
@@ -1386,30 +1386,60 @@ store.hydrateFromCloud().then((hyd) => {
 
 async function pollClientNotifications() {
   if (document.hidden) return;
+
+  if (store.getState().session?.isCloudTech) {
+    const tRes = await store.refreshTechnicianFromCloud();
+    if (!tRes?.changed) return;
+    if (tRes.expired) {
+      renderApp();
+      return;
+    }
+    if (tRes.newOrders?.length > 0) {
+      playNotificationTone('order');
+      for (const wo of tRes.newOrders) {
+        showToast(`📋 Nueva Orden asignada: ${wo.folio} — ${wo.clientName}`, 'ok', 7000);
+      }
+    } else if (tRes.invChanged) {
+      playNotificationTone('info');
+      showToast('📦 Inventario actualizado desde oficina.', 'info', 4500);
+    }
+    // No re-renderizar si el técnico está escribiendo en Reporte en Campo o hay un modal abierto
+    const hasOpenModal = Boolean(document.querySelector('#modal-root .modal-backdrop'));
+    if (activeRoute !== 'fieldReport' && !hasOpenModal) {
+      renderApp();
+    }
+    return;
+  }
+
   const [res, reqRes] = await Promise.all([
     store.refreshQuotesFromCloud(),
     store.refreshClientRequestsFromCloud()
   ]);
   if (!res?.changed && !reqRes?.changed) return;
+  let played = false;
   for (const item of res?.newResponses || []) {
     const label = item.approvedOnline
       ? `¡${item.clientName} aprobó la cotización ${item.folio}!`
       : `${item.clientName} pidió cambios en ${item.folio}`;
     showToast(label, item.approvedOnline ? 'ok' : 'warn', 6500);
+    if (!played) { playNotificationTone('info'); played = true; }
   }
   for (const rep of res?.newFieldReports || []) {
     showToast(`📋 Técnico completó el reporte ${rep.folio} (${rep.clientName}).`, 'ok', 6500);
+    if (!played) { playNotificationTone('info'); played = true; }
   }
   for (const req of reqRes?.newRequests || []) {
     const prefix = req.urgency === 'urgente' ? '🚨 URGENTE: ' : '📩 ';
     showToast(`${prefix}${req.clientName} envió un reporte/petición (${req.folio}).`, req.urgency === 'urgente' ? 'warn' : 'info', 7000);
+    if (!played) { playNotificationTone(req.urgency === 'urgente' ? 'urgent' : 'info'); played = true; }
   }
-  renderApp();
+  const hasOpenModal = Boolean(document.querySelector('#modal-root .modal-backdrop'));
+  if (!hasOpenModal) renderApp();
 }
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) pollClientNotifications();
 });
-setInterval(pollClientNotifications, 35000);
+setInterval(pollClientNotifications, 25000);
 
 renderApp();
