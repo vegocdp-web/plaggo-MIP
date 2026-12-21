@@ -606,7 +606,17 @@ function renderLogin(root) {
         loginError = '';
         loginInfo = '';
         activeRoute = 'workOrders';
-        showToast(`Bienvenido a tu ruta, ${applied.session.name}`, 'ok');
+        const techTenant = store.getActiveTenant();
+        const pendingOrders = (techTenant?.workOrders || []).filter((w) =>
+          (!techTenant.currentTechId || w.technicianId === techTenant.currentTechId) &&
+          w.status !== 'Completada' && w.status !== 'Cancelada'
+        );
+        if (pendingOrders.length > 0) {
+          playNotificationTone('order');
+          showToast(`Bienvenido, ${applied.session.name}. Tienes ${pendingOrders.length} orden(es) pendiente(s) en tu ruta.`, 'ok', 5500);
+        } else {
+          showToast(`Bienvenido a tu ruta, ${applied.session.name}`, 'ok');
+        }
         renderApp();
         return;
       }
