@@ -215,6 +215,7 @@ export function renderInventory(container) {
   const isTech = state.role === 'technician';
 
   const q = invSearch.trim().toLowerCase();
+  const kardexList = Array.isArray(tenant.kardex) ? tenant.kardex : [];
   const filteredItems = tenant.inventory
     .filter((i) => (invCatFilter === 'Todas' ? true : (i.category || 'Insecticidas') === invCatFilter))
     .filter((i) => {
@@ -363,12 +364,12 @@ export function renderInventory(container) {
 
       ${!isTech ? `
         <div class="card">
-          <h3 class="card-title" style="margin-bottom:10px;">Kardex de Movimientos (${tenant.kardex.length})</h3>
+          <h3 class="card-title" style="margin-bottom:10px;">Kardex de Movimientos (${kardexList.length})</h3>
           <div class="table-wrap">
             <table class="table">
               <thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th>Cantidad</th><th>Referencia</th><th>Responsable</th></tr></thead>
               <tbody>
-                ${tenant.kardex.length === 0 ? '<tr><td colspan="6" class="text-muted">Sin movimientos aún.</td></tr>' : tenant.kardex.map((k) => `
+                ${kardexList.length === 0 ? '<tr><td colspan="6" class="text-muted">Sin movimientos aún.</td></tr>' : kardexList.map((k) => `
                   <tr>
                     <td>${formatDate(k.date, region.locale)}</td>
                     <td><span class="badge ${k.type === 'Entrada' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(k.type)}</span></td>

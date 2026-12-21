@@ -10,6 +10,7 @@ const SYNC_COLLECTIONS = [
   'certificates',
   'inventory',
   'inventoryMovements',
+  'kardex',
   'invoices',
   'auditDocuments',
   'archivedDocuments',
