@@ -24,6 +24,7 @@ class PlaggoStore {
     this.listeners = new Set();
     this.cloudSyncTimer = null;
     this.cloudSyncState = 'idle';
+    this.lastLocalMutationAt = 0;
     this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS };
     this.state = this.load();
   }
@@ -178,6 +179,7 @@ class PlaggoStore {
   }
 
   persist() {
+    this.lastLocalMutationAt = Date.now();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
@@ -457,8 +459,9 @@ class PlaggoStore {
   }
 
   async refreshQuotesFromCloud() {
-    if (!this.state.session?.isCloud || this.state.role === 'technician' || this.isOffline()) return { changed: false, newResponses: [] };
-    if (this.cloudSyncState === 'syncing') return { changed: false, newResponses: [] };
+    if (!this.state.session?.isCloud || this.state.role === 'technician' || this.isOffline()) return { changed: false, newResponses: [], newFieldReports: [] };
+    if (this.cloudSyncState === 'syncing' || this.cloudSyncState === 'error') return { changed: false, newResponses: [], newFieldReports: [] };
+    if (Date.now() - (this.lastLocalMutationAt || 0) < 45000) return { changed: false, newResponses: [], newFieldReports: [] };
     try {
       const records = await loadCloudTenantRecords(this.state.session.tenantId);
       if (!records || !Array.isArray(records.quotes)) return { changed: false, newResponses: [] };
@@ -1088,12 +1091,15 @@ class PlaggoStore {
     const idx = tenant.clients.findIndex((c) => c.id === clientInput.id);
     if (idx >= 0) {
       tenant.clients[idx] = { ...tenant.clients[idx], ...clientInput };
+      this.upsertCloudIfOnline('clients', tenant.clients[idx]);
     } else {
       const id = clientInput.id || generateId('cli');
       const branches = Array.isArray(clientInput.branches) && clientInput.branches.length > 0
         ? clientInput.branches
         : [{ id: generateId('br'), name: clientInput.branchName || 'Matriz / Planta Principal', address: clientInput.address, stations: [] }];
-      tenant.clients.unshift({ ...clientInput, id, branches });
+      const created = { ...clientInput, id, branches };
+      tenant.clients.unshift(created);
+      this.upsertCloudIfOnline('clients', created);
     }
     this.persist();
   }
@@ -1245,6 +1251,7 @@ class PlaggoStore {
         if (!tenant.quotes[idx].approvedAt) tenant.quotes[idx].approvedAt = new Date().toISOString();
         this.ensureInvoiceForQuote(tenant.quotes[idx]);
       }
+      this.upsertCloudIfOnline('quotes', tenant.quotes[idx]);
       this.persist();
       return tenant.quotes[idx];
     }
@@ -1263,6 +1270,7 @@ class PlaggoStore {
       created.approvedAt = created.approvedAt || new Date().toISOString();
       this.ensureInvoiceForQuote(created);
     }
+    this.upsertCloudIfOnline('quotes', created);
     this.persist();
     return created;
   }
@@ -1430,6 +1438,7 @@ class PlaggoStore {
     if (idx >= 0) {
       tenant.workOrders[idx] = { ...tenant.workOrders[idx], ...woInput };
       this._applyWorkOrderInventoryDeductions(tenant.workOrders[idx]);
+      this.upsertCloudIfOnline('workOrders', tenant.workOrders[idx]);
       this.persist();
       return tenant.workOrders[idx];
     }
@@ -1444,6 +1453,7 @@ class PlaggoStore {
     };
     this._applyWorkOrderInventoryDeductions(created);
     tenant.workOrders.unshift(created);
+    this.upsertCloudIfOnline('workOrders', created);
     this.persist();
     return created;
   }
