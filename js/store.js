@@ -12,7 +12,8 @@ import {
   refreshTechnicianCloud,
   signOutCloud,
   syncCloudTenantState,
-  syncTechnicianCloudRecords
+  syncTechnicianCloudRecords,
+  upsertCloudRecord
 } from './supabaseClient.js';
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
 
@@ -513,8 +514,12 @@ class PlaggoStore {
         if (Array.isArray(records.workOrders)) tenant.workOrders = records.workOrders;
         if (Array.isArray(records.serviceReports)) tenant.serviceReports = records.serviceReports;
         if (Array.isArray(records.certificates)) tenant.certificates = records.certificates;
-        if (Array.isArray(records.inventory)) tenant.inventory = records.inventory;
-        if (Array.isArray(records.inventoryMovements)) tenant.inventoryMovements = records.inventoryMovements;
+        if (this.cloudSyncState !== 'error') {
+          if (Array.isArray(records.inventory) && (records.inventory.length > 0 || (tenant.inventory || []).length === 0)) {
+            tenant.inventory = records.inventory;
+          }
+          if (Array.isArray(records.inventoryMovements)) tenant.inventoryMovements = records.inventoryMovements;
+        }
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
         } catch {
@@ -1040,6 +1045,12 @@ class PlaggoStore {
       tenant.clients.unshift({ ...clientInput, id, branches });
     }
     this.persist();
+  }
+
+  upsertCloudIfOnline(collection, item) {
+    if (this.state.session?.isCloud && !this.state.session?.isCloudTech && !this.isOffline() && item?.id) {
+      upsertCloudRecord(this.state.session.tenantId, collection, item, this.state.session.userId).catch(() => {});
+    }
   }
 
   deleteCloudIfOnline(collection, id) {
@@ -1736,6 +1747,7 @@ class PlaggoStore {
     const idx = tenant.inventory.findIndex((i) => i.id === itemInput.id);
     if (idx >= 0) {
       tenant.inventory[idx] = { ...tenant.inventory[idx], ...itemInput };
+      this.upsertCloudIfOnline('inventory', tenant.inventory[idx]);
     } else {
       const created = {
         id: generateId('inv'),
@@ -1751,9 +1763,10 @@ class PlaggoStore {
         minStock: Number(itemInput.minStock || 0)
       };
       tenant.inventory.unshift(created);
+      this.upsertCloudIfOnline('inventory', created);
       if (!Array.isArray(tenant.kardex)) tenant.kardex = [];
       if (created.stock > 0) {
-        tenant.kardex.unshift({
+        const kx = {
           id: generateId('kx'),
           date: todayISO(),
           inventoryId: created.id,
@@ -1763,7 +1776,9 @@ class PlaggoStore {
           unit: created.unit,
           reference: 'Inventario inicial',
           user: this.state.session?.name || 'Administrador'
-        });
+        };
+        tenant.kardex.unshift(kx);
+        this.upsertCloudIfOnline('kardex', kx);
       }
     }
     this.persist();

@@ -229,14 +229,38 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
     keepByCol.set(col, keepIds);
   }
 
-  if (rows.length > 0) {
+  let lastError = null;
+  const CHUNK_SIZE = 15;
+  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + CHUNK_SIZE);
     const { error } = await sb
       .from('tenant_records')
-      .upsert(rows, { onConflict: 'tenant_id,collection,id' });
-    if (error) return { ok: false, error };
+      .upsert(chunk, { onConflict: 'tenant_id,collection,id' });
+    if (error) {
+      lastError = error;
+      console.warn('Error parcial en syncCloudTenantState:', error?.message || error);
+    }
   }
+  if (lastError) return { ok: false, error: lastError };
 
   return { ok: true, count: rows.length };
+}
+
+export async function upsertCloudRecord(tenantId, collection, item, userId = null) {
+  const sb = getSupabase();
+  if (!sb || !tenantId || !collection || !item?.id) return { ok: false };
+  const { error } = await sb
+    .from('tenant_records')
+    .upsert({
+      id: String(item.id),
+      tenant_id: tenantId,
+      collection: String(collection),
+      data: item,
+      updated_by: userId || null,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'tenant_id,collection,id' });
+  if (error) return { ok: false, error };
+  return { ok: true };
 }
 
 export async function deleteCloudRecord(tenantId, collection, id) {
