@@ -1438,6 +1438,11 @@ async function pollClientNotifications() {
     showToast(`📋 Técnico completó el reporte ${rep.folio} (${rep.clientName}).`, 'ok', 6500);
     if (!played) { playNotificationTone('info'); played = true; }
   }
+  for (const woUpd of res?.newWorkOrderUpdates || []) {
+    const iconTxt = woUpd.status === 'En camino' ? '🚗' : (woUpd.status === 'En sitio' ? '📍' : '✅');
+    showToast(`${iconTxt} ${woUpd.techName} marcó "${woUpd.status}" en ${woUpd.folio} (${woUpd.clientName}).`, 'info', 6000);
+    if (!played) { playNotificationTone('info'); played = true; }
+  }
   for (const req of reqRes?.newRequests || []) {
     const prefix = req.urgency === 'urgente' ? '🚨 URGENTE: ' : '📩 ';
     showToast(`${prefix}${req.clientName} envió un reporte/petición (${req.folio}).`, req.urgency === 'urgente' ? 'warn' : 'info', 7000);

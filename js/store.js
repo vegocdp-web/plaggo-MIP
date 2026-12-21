@@ -509,7 +509,34 @@ class PlaggoStore {
           }
         }
       }
-      if (Array.isArray(records.workOrders) && records.workOrders.length !== (tenant.workOrders || []).length) changed = true;
+      const newWorkOrderUpdates = [];
+      if (Array.isArray(records.workOrders)) {
+        const prevWoMap = new Map((tenant.workOrders || []).map((w) => [w.id, w]));
+        if (records.workOrders.length !== prevWoMap.size) changed = true;
+        for (const w of records.workOrders) {
+          const prevW = prevWoMap.get(w.id);
+          if (!prevW) {
+            changed = true;
+            continue;
+          }
+          const prevSig = `${prevW.status || ''}|${prevW.enRouteAt || ''}|${prevW.checkIn?.at || ''}|${prevW.checkOut?.at || ''}|${prevW.reportId || ''}`;
+          const nextSig = `${w.status || ''}|${w.enRouteAt || ''}|${w.checkIn?.at || ''}|${w.checkOut?.at || ''}|${w.reportId || ''}`;
+          if (prevSig !== nextSig) {
+            changed = true;
+            if (prevW.status !== w.status) {
+              const tech = (tenant.technicians || []).find((t) => t.id === w.technicianId);
+              const cli = (tenant.clients || []).find((c) => c.id === w.clientId);
+              newWorkOrderUpdates.push({
+                id: w.id,
+                folio: w.folio || 'OT',
+                status: w.status,
+                techName: tech?.name || 'Técnico',
+                clientName: cli?.businessName || 'Cliente'
+              });
+            }
+          }
+        }
+      }
       if (Array.isArray(records.certificates) && records.certificates.length !== (tenant.certificates || []).length) changed = true;
 
       if (changed) {
@@ -530,9 +557,9 @@ class PlaggoStore {
         }
         saveStateToIDB(this.state);
       }
-      return { changed, newResponses, newFieldReports };
+      return { changed, newResponses, newFieldReports, newWorkOrderUpdates };
     } catch {
-      return { changed: false, newResponses: [], newFieldReports: [] };
+      return { changed: false, newResponses: [], newFieldReports: [], newWorkOrderUpdates: [] };
     }
   }
 
@@ -1473,6 +1500,13 @@ class PlaggoStore {
       wo.checkOut = { at: nowIso, gps };
     }
     this.enqueueIfOffline('workOrderStatus', `${wo.folio} -> ${status}`);
+    if (this.state.session?.isCloud && !this.isOffline()) {
+      if (this.state.session?.isCloudTech && this.state.session?.techSessionToken) {
+        syncTechnicianCloudRecords(this.state.session.techSessionToken, { workOrders: [wo] }).catch(() => {});
+      } else {
+        this.upsertCloudIfOnline('workOrders', wo);
+      }
+    }
     this.persist();
     return wo;
   }
