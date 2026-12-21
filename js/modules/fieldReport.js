@@ -1269,22 +1269,45 @@ export function renderFieldReport(container, { navigate, params = {} }) {
               <span class="text-xs fw-700">Pesticidas aplicados (hasta 5)</span>
               <select class="select" id="fr-quick-inv" style="max-width:260px;font-size:12px;">
                 <option value="">+ Cargar desde inventario...</option>
-                ${tenant.inventory.map((inv) => `<option value="${inv.id}">${escapeHtml(inv.name)} (${inv.stock} ${escapeHtml(inv.unit)})</option>`).join('')}
+                ${(tenant.inventory || []).length === 0
+                  ? '<option value="" disabled>(Sin productos en Inventario todavía)</option>'
+                  : tenant.inventory.map((inv) => `<option value="${inv.id}">${escapeHtml(inv.name)} (${inv.stock} ${escapeHtml(inv.unit)})</option>`).join('')}
               </select>
             </div>
             <div class="wo-slot-list" style="margin-bottom:12px;">
               ${draft.pesticides.map((p, idx) => `
-                <div class="wo-slot-row ${p.name ? 'is-filled' : ''}" style="grid-template-columns:28px 0.95fr 1.1fr 0.85fr 0.85fr 0.7fr 0.8fr 0.6fr;">
+                <div class="wo-slot-row wo-slot-pesticides ${p.name ? 'is-filled' : ''}">
                   <div class="wo-slot-num">${idx + 1}</div>
-                  <select class="select" data-fr-pest-type="${idx}">
-                    ${PESTICIDE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${p.type === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
-                  </select>
-                  <input class="input" data-fr-pest-name="${idx}" value="${escapeHtml(p.name)}" placeholder="Nombre producto">
-                  <input class="input" data-fr-pest-lab="${idx}" value="${escapeHtml(p.lab)}" placeholder="Laboratorio">
-                  <input class="input mono" data-fr-pest-reg="${idx}" value="${escapeHtml(p.registry)}" placeholder="Registro">
-                  <input class="input mono" data-fr-pest-lot="${idx}" value="${escapeHtml(p.lot || '')}" placeholder="Lote">
-                  <input class="input" data-fr-pest-dose="${idx}" value="${escapeHtml(p.dose)}" placeholder="Dosis">
-                  <input type="number" step="0.1" min="0" class="input" data-fr-pest-qty="${idx}" value="${escapeHtml(String(p.qty || ''))}" placeholder="Cant.">
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Tipo</span>
+                    <select class="select" data-fr-pest-type="${idx}">
+                      ${PESTICIDE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${p.type === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Producto</span>
+                    <input class="input" data-fr-pest-name="${idx}" value="${escapeHtml(p.name)}" placeholder="Nombre producto">
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Laboratorio</span>
+                    <input class="input" data-fr-pest-lab="${idx}" value="${escapeHtml(p.lab)}" placeholder="Laboratorio">
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Registro</span>
+                    <input class="input mono" data-fr-pest-reg="${idx}" value="${escapeHtml(p.registry)}" placeholder="RSCO / Reg.">
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Lote</span>
+                    <input class="input mono" data-fr-pest-lot="${idx}" value="${escapeHtml(p.lot || '')}" placeholder="Lote">
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Dosis</span>
+                    <input class="input" data-fr-pest-dose="${idx}" value="${escapeHtml(p.dose)}" placeholder="Dosis">
+                  </div>
+                  <div class="wo-slot-field">
+                    <span class="wo-slot-lbl">Cant.</span>
+                    <input type="number" step="0.1" min="0" class="input" data-fr-pest-qty="${idx}" value="${escapeHtml(String(p.qty || ''))}" placeholder="0">
+                  </div>
                 </div>
               `).join('')}
             </div>
