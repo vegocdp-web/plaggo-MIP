@@ -11,6 +11,7 @@ import {
   captureQuickGps,
   escapeHtml,
   formatDateTime,
+  formatMoney,
   formatTimeShort,
   getWorkOrderActivityAlert,
   hasScheduleOverlap,
