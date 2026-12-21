@@ -236,34 +236,6 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
     if (error) return { ok: false, error };
   }
 
-  // Eliminar en Supabase los registros que el usuario borró en su panel
-  const { data: existingRows, error: listErr } = await sb
-    .from('tenant_records')
-    .select('id, collection')
-    .eq('tenant_id', tenantId)
-    .in('collection', SYNC_COLLECTIONS);
-
-  if (!listErr && Array.isArray(existingRows)) {
-    const toDeleteByCol = new Map();
-    for (const r of existingRows) {
-      const keep = keepByCol.get(r.collection);
-      if (keep && !keep.has(String(r.id))) {
-        if (!toDeleteByCol.has(r.collection)) toDeleteByCol.set(r.collection, []);
-        toDeleteByCol.get(r.collection).push(String(r.id));
-      }
-    }
-    for (const [col, ids] of toDeleteByCol.entries()) {
-      if (ids.length === 0) continue;
-      const { error: delErr } = await sb
-        .from('tenant_records')
-        .delete()
-        .eq('tenant_id', tenantId)
-        .eq('collection', col)
-        .in('id', ids);
-      if (delErr) return { ok: false, error: delErr };
-    }
-  }
-
   return { ok: true, count: rows.length };
 }
 

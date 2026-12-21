@@ -1751,6 +1751,7 @@ class PlaggoStore {
         minStock: Number(itemInput.minStock || 0)
       };
       tenant.inventory.unshift(created);
+      if (!Array.isArray(tenant.kardex)) tenant.kardex = [];
       if (created.stock > 0) {
         tenant.kardex.unshift({
           id: generateId('kx'),
