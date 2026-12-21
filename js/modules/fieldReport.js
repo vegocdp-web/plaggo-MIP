@@ -7,6 +7,7 @@ import { APPLICATION_METHODS, NOM256_PEST_OPTIONS, PEST_TYPES, WO_ACTIVITIES } f
 import { store } from '../store.js';
 import {
   buildGpsMapUrl,
+  buildWhatsAppUrl,
   compressImageFile,
   EMAIL_PROVIDERS,
   escapeHtml,
@@ -656,6 +657,7 @@ function openSendReportEmailModal(wo, report) {
   const savedProvider = tenant.company.emailProvider || 'gmail';
 
   const defaultSubject = `Reporte de Servicio ${report.folio} — ${tenant.company.name}`;
+  const cert = report.certificateId ? tenant.certificates.find((c) => c.id === report.certificateId) : null;
   const defaultBody = [
     `Hola ${client?.contactName || ''},`,
     '',
@@ -664,6 +666,7 @@ function openSendReportEmailModal(wo, report) {
     `Fecha: ${formatDate(report.date, region.locale)}`,
     `Horario en sitio: ${formatTimeShort(report.checkIn?.timestamp, region.locale)} a ${formatTimeShort(report.checkOut?.timestamp, region.locale)}`,
     `Áreas tratadas: ${report.areasTreated || wo?.areas || '—'}`,
+    cert ? `Certificado emitido: ${cert.folio} (Próximo servicio: ${formatDate(cert.nextServiceDate, region.locale)})` : '',
     `Recomendaciones: ${report.recommendations || '—'}`,
     '',
     'Quedamos a tus órdenes para cualquier duda.',
@@ -789,6 +792,7 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
           <span class="badge badge-ok">Completado</span>
           <button class="btn" id="edit-rep-btn">${icon('edit', 15)} Editar</button>
           <button class="btn" id="email-rep-btn">${icon('mail', 15)} Email</button>
+          <button class="btn btn-whatsapp" id="wa-rep-btn">${icon('message-circle', 15)} WA</button>
           <button class="btn" id="open-rep-pdf-btn">${icon('eye', 15)} Ver / Imprimir PDF</button>
           <button class="btn btn-primary" id="save-rep-pdf-btn">${icon('download', 15)} Guardar PDF</button>
           ${state.role === 'admin' && report.certificateId ? `<button class="btn btn-ok" id="open-rep-cert">${icon('award', 15)} Ver Certificado</button>` : ''}
@@ -852,6 +856,17 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
     renderFieldReport(container, { navigate });
   });
   container.querySelector('#email-rep-btn')?.addEventListener('click', () => openSendReportEmailModal(wo, report));
+  container.querySelector('#wa-rep-btn')?.addEventListener('click', () => {
+    const cert = report.certificateId ? tenant.certificates.find((c) => c.id === report.certificateId) : null;
+    const msg = [
+      `Hola ${client?.contactName || ''}, te compartimos el resumen del servicio realizado en ${client?.businessName || ''} (${branch?.name || ''}):`,
+      `• Reporte: ${report.folio} (${formatDate(report.date, region.locale)})`,
+      cert ? `• Certificado: ${cert.folio} (Vigencia al ${formatDate(cert.nextServiceDate, region.locale)})` : '',
+      `• Áreas: ${report.areasTreated || wo?.areas || 'General'}`,
+      `Saludos, ${tenant.company.name}`
+    ].filter(Boolean).join('\n');
+    window.open(buildWhatsAppUrl(client?.whatsapp, msg, region.phonePrefix), '_blank', 'noopener');
+  });
   container.querySelector('#open-rep-pdf-btn')?.addEventListener('click', openPreview);
   container.querySelector('#save-rep-pdf-btn')?.addEventListener('click', () => saveDocumentPDF({
     htmlContent: buildFieldReportPrintableHTML(wo, report),
@@ -1149,16 +1164,21 @@ export function renderFieldReport(container, { navigate, params = {} }) {
           <h2>${editingReportId ? 'Editar Reporte de Servicio' : 'Reporte Exprés de Servicio'}</h2>
           <p class="text-xs text-secondary">OT <strong class="mono">${escapeHtml(wo.folio)}</strong> &bull; ${escapeHtml(client?.businessName || '')} (${escapeHtml(branch?.name || '')})</p>
         </div>
-        ${editingReportId ? '' : `
-          <div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          ${!editingReportId ? `
+            <button type="button" class="btn btn-sm btn-primary" id="fr-quick-fill-btn" title="Llena en 1 clic Check-in, rutina estándar y estaciones sin actividad">
+              ${icon('check', 14)} Llenado Rápido (30 seg)
+            </button>
+          ` : ''}
+          ${editingReportId ? '' : `
             <select class="select" id="fr-wo-selector">
               ${availableOrders.filter((o) => !o.reportId).map((o) => {
                 const c = tenant.clients.find((x) => x.id === o.clientId);
                 return `<option value="${o.id}" ${o.id === wo.id ? 'selected' : ''}>${escapeHtml(o.folio)} — ${escapeHtml(c?.businessName || '')}</option>`;
               }).join('')}
             </select>
-          </div>
-        `}
+          `}
+        </div>
       </div>
 
       <!-- 1. LLEGADA / SALIDA Y DIAGNÓSTICO RÁPIDO -->
@@ -1580,6 +1600,41 @@ export function renderFieldReport(container, { navigate, params = {} }) {
   });
   container.querySelector('#fr-confirm-planned')?.addEventListener('change', (e) => {
     draft.confirmPlanned = e.target.checked;
+  });
+
+  container.querySelector('#fr-quick-fill-btn')?.addEventListener('click', () => {
+    if (!draft.checkIn) {
+      draft.checkIn = {
+        timestamp: new Date().toISOString(),
+        lat: branch?.lat || 19.4326,
+        lng: branch?.lng || -99.1332,
+        gpsNote: 'Check-in rápido en sitio'
+      };
+    }
+    draft.confirmPlanned = true;
+    for (const cat of SANITARY_CATEGORIES) {
+      for (const item of cat.items) {
+        if (!draft.sanitaryState[item.id]?.status) {
+          draft.sanitaryState[item.id] = { status: 'Bueno', priority: 'Baja' };
+        }
+      }
+    }
+    if (!String(draft.recommendations || '').trim()) {
+      draft.recommendations = 'Servicio preventivo ejecutado conforme a programa MIP. Mantener limpieza y hermeticidad en accesos.';
+    }
+    if (stations.length > 0 && draft.stationReadings.length === 0) {
+      draft.stationReadings = stations.map((st) => ({
+        stationId: st.id || st.code,
+        code: st.code,
+        area: st.area || '',
+        status: 'Sin actividad (no hay consumo de cebos)',
+        captures: 0,
+        pestType: PEST_TYPES[0],
+        notes: 'Sin actividad (llenado rápido)'
+      }));
+    }
+    showToast('¡Llenado rápido aplicado! Solo pide firma y presiona Finalizar Reporte.', 'ok', 4500);
+    renderFieldReport(container, { navigate });
   });
 
   if (editWorkOpen) {

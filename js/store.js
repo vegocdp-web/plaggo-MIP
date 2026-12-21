@@ -491,8 +491,28 @@ class PlaggoStore {
         }
       }
 
+      const newFieldReports = [];
+      if (Array.isArray(records.serviceReports)) {
+        const prevRepIds = new Set((tenant.serviceReports || []).map((r) => r.id));
+        if (records.serviceReports.length !== prevRepIds.size) changed = true;
+        for (const r of records.serviceReports) {
+          if (!prevRepIds.has(r.id)) {
+            changed = true;
+            const cli = (tenant.clients || []).find((c) => c.id === r.clientId);
+            newFieldReports.push({ id: r.id, folio: r.folio || 'REP', clientName: cli?.businessName || 'Cliente' });
+          }
+        }
+      }
+      if (Array.isArray(records.workOrders) && records.workOrders.length !== (tenant.workOrders || []).length) changed = true;
+      if (Array.isArray(records.certificates) && records.certificates.length !== (tenant.certificates || []).length) changed = true;
+
       if (changed) {
         tenant.quotes = records.quotes;
+        if (Array.isArray(records.workOrders)) tenant.workOrders = records.workOrders;
+        if (Array.isArray(records.serviceReports)) tenant.serviceReports = records.serviceReports;
+        if (Array.isArray(records.certificates)) tenant.certificates = records.certificates;
+        if (Array.isArray(records.inventory)) tenant.inventory = records.inventory;
+        if (Array.isArray(records.inventoryMovements)) tenant.inventoryMovements = records.inventoryMovements;
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
         } catch {
@@ -500,9 +520,9 @@ class PlaggoStore {
         }
         saveStateToIDB(this.state);
       }
-      return { changed, newResponses };
+      return { changed, newResponses, newFieldReports };
     } catch {
-      return { changed: false, newResponses: [] };
+      return { changed: false, newResponses: [], newFieldReports: [] };
     }
   }
 
@@ -1020,12 +1040,16 @@ class PlaggoStore {
     this.persist();
   }
 
+  deleteCloudIfOnline(collection, id) {
+    if (this.state.session?.isCloud && !this.isOffline() && id) {
+      deleteCloudRecord(this.state.session.tenantId, collection, id).catch(() => {});
+    }
+  }
+
   deleteClient(clientId) {
     const tenant = this.getActiveTenant();
     tenant.clients = tenant.clients.filter((c) => c.id !== clientId);
-    if (this.state.session?.isCloud && !this.isOffline()) {
-      deleteCloudRecord(this.state.session.tenantId, 'clients', clientId).catch(() => {});
-    }
+    this.deleteCloudIfOnline('clients', clientId);
     this.persist();
   }
 
@@ -1142,6 +1166,7 @@ class PlaggoStore {
   deleteCatalogService(serviceId) {
     const tenant = this.getActiveTenant();
     tenant.serviceCatalog = tenant.serviceCatalog.filter((s) => s.id !== serviceId);
+    this.deleteCloudIfOnline('serviceCatalog', serviceId);
     this.persist();
   }
 
@@ -1246,9 +1271,7 @@ class PlaggoStore {
   deleteQuote(quoteId) {
     const tenant = this.getActiveTenant();
     tenant.quotes = tenant.quotes.filter((q) => q.id !== quoteId);
-    if (this.state.session?.isCloud && !this.isOffline()) {
-      deleteCloudRecord(this.state.session.tenantId, 'quotes', quoteId).catch(() => {});
-    }
+    this.deleteCloudIfOnline('quotes', quoteId);
     this.persist();
   }
 
@@ -1383,9 +1406,7 @@ class PlaggoStore {
   deleteWorkOrder(woId) {
     const tenant = this.getActiveTenant();
     tenant.workOrders = tenant.workOrders.filter((w) => w.id !== woId);
-    if (this.state.session?.isCloud && !this.isOffline()) {
-      deleteCloudRecord(this.state.session.tenantId, 'workOrders', woId).catch(() => {});
-    }
+    this.deleteCloudIfOnline('workOrders', woId);
     this.persist();
   }
 
@@ -1394,8 +1415,10 @@ class PlaggoStore {
     const rep = tenant.serviceReports.find((r) => r.id === reportId);
     if (!rep) return;
     tenant.serviceReports = tenant.serviceReports.filter((r) => r.id !== reportId);
+    this.deleteCloudIfOnline('serviceReports', reportId);
     if (rep.certificateId) {
       tenant.certificates = tenant.certificates.filter((c) => c.id !== rep.certificateId);
+      this.deleteCloudIfOnline('certificates', rep.certificateId);
     }
     for (const wo of tenant.workOrders) {
       if (wo.reportId === reportId) {
@@ -1690,6 +1713,7 @@ class PlaggoStore {
   deleteCertificate(certId) {
     const tenant = this.getActiveTenant();
     tenant.certificates = tenant.certificates.filter((c) => c.id !== certId);
+    this.deleteCloudIfOnline('certificates', certId);
     for (const rep of tenant.serviceReports) {
       if (rep.certificateId === certId) rep.certificateId = null;
     }
@@ -1745,6 +1769,7 @@ class PlaggoStore {
   deleteInventoryItem(itemId) {
     const tenant = this.getActiveTenant();
     tenant.inventory = tenant.inventory.filter((i) => i.id !== itemId);
+    this.deleteCloudIfOnline('inventory', itemId);
     this.persist();
   }
 
@@ -1816,6 +1841,7 @@ class PlaggoStore {
     const before = tenant.invoices.length;
     tenant.invoices = tenant.invoices.filter((f) => f.id !== invoiceId);
     if (tenant.invoices.length === before) return false;
+    this.deleteCloudIfOnline('invoices', invoiceId);
     this.persist();
     return true;
   }
@@ -1859,6 +1885,7 @@ class PlaggoStore {
     const before = tenant.auditDocuments.length;
     tenant.auditDocuments = tenant.auditDocuments.filter((d) => d.id !== docId);
     if (tenant.auditDocuments.length === before) return false;
+    this.deleteCloudIfOnline('auditDocuments', docId);
     this.persist();
     return true;
   }
@@ -1898,6 +1925,7 @@ class PlaggoStore {
     const tenant = this.getActiveTenant();
     if (!Array.isArray(tenant.archivedDocuments)) return;
     tenant.archivedDocuments = tenant.archivedDocuments.filter((d) => d.id !== docId);
+    this.deleteCloudIfOnline('archivedDocuments', docId);
     this.persist();
   }
 }

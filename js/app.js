@@ -1397,6 +1397,9 @@ async function pollClientNotifications() {
       : `${item.clientName} pidió cambios en ${item.folio}`;
     showToast(label, item.approvedOnline ? 'ok' : 'warn', 6500);
   }
+  for (const rep of res?.newFieldReports || []) {
+    showToast(`📋 Técnico completó el reporte ${rep.folio} (${rep.clientName}).`, 'ok', 6500);
+  }
   for (const req of reqRes?.newRequests || []) {
     const prefix = req.urgency === 'urgente' ? '🚨 URGENTE: ' : '📩 ';
     showToast(`${prefix}${req.clientName} envió un reporte/petición (${req.folio}).`, req.urgency === 'urgente' ? 'warn' : 'info', 7000);
