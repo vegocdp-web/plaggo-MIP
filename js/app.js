@@ -259,6 +259,7 @@ function renderActiveModule(container) {
 }
 
 let loginTab = 'cloud';
+let bypassConocenosRedirect = false;
 let loginError = '';
 let loginInfo = '';
 
@@ -538,7 +539,9 @@ function renderLogin(root) {
           </details>
         ` : ''}
       </div>
-      <div class="login-caption">Control de Plagas Profesional · LATAM</div>
+      <div class="login-caption">
+        Control de Plagas Profesional · LATAM · <a href="./conocenos/" class="login-text-link" style="font-weight:500;">Conócenos</a>
+      </div>
     </div>
   `;
 
@@ -865,6 +868,18 @@ function renderApp() {
 
   if (!state.session) {
     hideSpider();
+    const rawHash = (window.location.hash || '').trim().toLowerCase();
+    const isAuthRoute = rawHash === '#login' || rawHash === '#acceso' || rawHash === '#registro';
+    if (rawHash === '#registro') {
+      loginTab = 'cloudSignup';
+      bypassConocenosRedirect = true;
+    } else if (rawHash === '#login' || rawHash === '#acceso') {
+      bypassConocenosRedirect = true;
+    }
+    if (!bypassConocenosRedirect && !isAuthRoute) {
+      window.location.replace('./conocenos/');
+      return;
+    }
     applyBrandingTheme(null);
     renderLogin(root);
     syncAiAssistant({ activeRoute, navigate });
@@ -1436,6 +1451,7 @@ function renderApp() {
     });
   });
   root.querySelector('#logout-btn')?.addEventListener('click', () => {
+    bypassConocenosRedirect = true;
     store.logout();
     loginError = '';
     showToast('Sesión cerrada.', 'info');
