@@ -1300,6 +1300,65 @@ html[data-theme="dark"] .login-rise-field.is-focused {
   color: transparent;
 }
 
+/* Detección automática de autocompletado del navegador (evita doble texto / encime) */
+@keyframes plaggoAutofillDetect {
+  from { opacity: 0.999; }
+  to   { opacity: 1; }
+}
+
+.login-rise-field > input.login-input:-webkit-autofill,
+.login-rise-field > input.login-input:-webkit-autofill:hover,
+.login-rise-field > input.login-input:-webkit-autofill:focus,
+.login-rise-field > input.login-input:autofill,
+.login-rise-field.is-autofilled > input.login-input {
+  animation-name: plaggoAutofillDetect;
+  animation-duration: 1ms;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  caret-color: #0f172a !important;
+  font-weight: 600;
+  -webkit-box-shadow: 0 0 0 1000px #eef2f6 inset !important;
+  box-shadow: 0 0 0 1000px #eef2f6 inset !important;
+  transition: background-color 99999s ease-in-out 0s;
+}
+
+html[data-theme="dark"] .login-rise-field > input.login-input:-webkit-autofill,
+html[data-theme="dark"] .login-rise-field > input.login-input:-webkit-autofill:hover,
+html[data-theme="dark"] .login-rise-field > input.login-input:-webkit-autofill:focus,
+html[data-theme="dark"] .login-rise-field > input.login-input:autofill,
+html[data-theme="dark"] .login-rise-field.is-autofilled > input.login-input {
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0 1000px #262626 inset !important;
+  box-shadow: 0 0 0 1000px #262626 inset !important;
+}
+
+html[data-theme="warm"] .login-rise-field > input.login-input:-webkit-autofill,
+html[data-theme="warm"] .login-rise-field > input.login-input:-webkit-autofill:hover,
+html[data-theme="warm"] .login-rise-field > input.login-input:-webkit-autofill:focus,
+html[data-theme="warm"] .login-rise-field > input.login-input:autofill,
+html[data-theme="warm"] .login-rise-field.is-autofilled > input.login-input {
+  color: #2f2618 !important;
+  -webkit-text-fill-color: #2f2618 !important;
+  caret-color: #2f2618 !important;
+  -webkit-box-shadow: 0 0 0 1000px #e8dec1 inset !important;
+  box-shadow: 0 0 0 1000px #e8dec1 inset !important;
+}
+
+.login-rise-field > input.login-input:-webkit-autofill::selection,
+.login-rise-field.is-autofilled > input.login-input::selection {
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+
+.login-rise-field > input.login-input:-webkit-autofill ~ .login-rise-mirror,
+.login-rise-field > input.login-input:autofill ~ .login-rise-mirror,
+.login-rise-field.is-autofilled > .login-rise-mirror {
+  display: none !important;
+}
+
 .login-rise-mirror {
   position: absolute;
   inset: 0;

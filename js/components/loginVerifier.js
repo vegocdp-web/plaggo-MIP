@@ -61,12 +61,33 @@ export function enhanceLoginInputs(rootEl) {
 
     const parent = inputEl.parentNode;
     parent.insertBefore(wrap, inputEl);
-    wrap.appendChild(mirror);
     wrap.appendChild(inputEl);
+    wrap.appendChild(mirror);
 
     let prevValue = inputEl.value || '';
     let maskTimerMap = new Map();
     let activeRevealSet = new Set();
+
+    function checkIsAutofilled() {
+      try {
+        if (inputEl.matches(':-webkit-autofill')) return true;
+      } catch (_) {}
+      try {
+        if (inputEl.matches(':autofill')) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    function syncAutofillState() {
+      const autofilled = checkIsAutofilled();
+      wrap.classList.toggle('is-autofilled', autofilled);
+      if (autofilled) {
+        clearRevealTimers();
+        prevValue = inputEl.value || '';
+        return true;
+      }
+      return false;
+    }
 
     function clearRevealTimers() {
       maskTimerMap.forEach((t) => clearTimeout(t));
@@ -146,6 +167,7 @@ export function enhanceLoginInputs(rootEl) {
     }
 
     inputEl.addEventListener('input', () => {
+      if (syncAutofillState()) return;
       const nextVal = inputEl.value || '';
       const inserted = diffInsertedRange(prevValue, nextVal);
       const addedCount = inserted.end > inserted.start ? inserted.end - inserted.start : 0;
@@ -169,19 +191,36 @@ export function enhanceLoginInputs(rootEl) {
       renderMirror(inserted, addedCount > 0 && addedCount <= 3);
     });
 
+    inputEl.addEventListener('change', () => {
+      if (syncAutofillState()) return;
+      prevValue = inputEl.value || '';
+      renderMirror({ start: -1, end: -1 }, false);
+    });
+
+    inputEl.addEventListener('animationstart', (e) => {
+      if (e.animationName === 'plaggoAutofillDetect') {
+        wrap.classList.add('is-autofilled');
+        clearRevealTimers();
+        prevValue = inputEl.value || '';
+      }
+    });
+
     inputEl.addEventListener('focus', () => {
       wrap.classList.add('is-focused');
+      if (syncAutofillState()) return;
       renderMirror({ start: -1, end: -1 }, false);
     });
 
     inputEl.addEventListener('blur', () => {
       wrap.classList.remove('is-focused');
       clearRevealTimers();
+      if (syncAutofillState()) return;
       renderMirror({ start: -1, end: -1 }, false);
     });
 
     ['keyup', 'click', 'select', 'scroll'].forEach((evt) => {
       inputEl.addEventListener(evt, () => {
+        if (syncAutofillState()) return;
         if (evt === 'scroll') {
           syncScroll();
         } else {
@@ -191,15 +230,20 @@ export function enhanceLoginInputs(rootEl) {
     });
 
     // Render inicial (conserva valores precargados como en Demo local)
-    renderMirror({ start: -1, end: -1 }, false);
+    if (!syncAutofillState()) {
+      renderMirror({ start: -1, end: -1 }, false);
+    }
 
-    // Exponer refresco por si un autocompletado cambia el valor silenciosamente
-    setTimeout(() => {
-      if (inputEl.value !== prevValue) {
-        prevValue = inputEl.value || '';
-        renderMirror({ start: -1, end: -1 }, false);
-      }
-    }, 120);
+    // Revisión adicional para gestores de contraseñas que rellenan tras cargar
+    [120, 450, 900].forEach((delay) => {
+      setTimeout(() => {
+        if (syncAutofillState()) return;
+        if (inputEl.value !== prevValue) {
+          prevValue = inputEl.value || '';
+          renderMirror({ start: -1, end: -1 }, false);
+        }
+      }, delay);
+    });
   });
 }
 
