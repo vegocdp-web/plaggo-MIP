@@ -105,7 +105,7 @@ function buildLocalPreviewData() {
       name: t.company?.name || t.name || 'Empresa Demo',
       region_code: t.company?.countryCode || 'MX',
       plan_status: idx === 0 ? 'active' : 'trial',
-      plan_name: idx === 0 ? 'Dueño / Vitalicio' : 'Prueba 5 días',
+      plan_name: idx === 0 ? 'Dueño / Vitalicio' : 'Prueba 15 días',
       trial_ends_at: new Date(now + 4 * 86400000).toISOString(),
       subscription_ends_at: idx === 0 ? null : new Date(now + 18 * 86400000).toISOString(),
       monthly_price: idx === 0 ? 0 : 499,
@@ -927,7 +927,7 @@ function drawSuperAdmin(container) {
       <div class="kpi-card">
         <div class="kpi-label">En Prueba Vigente</div>
         <div class="kpi-value" style="color:var(--primary);">${trialActiveCount}</div>
-        <div class="kpi-sub">Prueba base: ${Number(settings.default_trial_days || 5)} días</div>
+        <div class="kpi-sub">Prueba base: ${Number(settings.default_trial_days || 15)} días</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Por Vencer (≤ 5d)</div>
@@ -1246,7 +1246,7 @@ function drawSuperAdmin(container) {
             <div class="form-grid" style="margin-top:10px;">
               <div class="form-group">
                 <label class="form-label">Días de prueba gratuita *</label>
-                <input type="number" min="1" max="365" class="input" name="default_trial_days" required value="${Number(settings.default_trial_days || 5)}">
+                <input type="number" min="1" max="365" class="input" name="default_trial_days" required value="${Number(settings.default_trial_days || 15)}">
               </div>
               <div class="form-group">
                 <label class="form-label">Moneda base</label>
@@ -1547,7 +1547,7 @@ function drawSuperAdmin(container) {
     const fd = new FormData(form);
     const payload = {
       allow_public_signups: form.querySelector('[name="allow_public_signups"]')?.checked ?? true,
-      default_trial_days: Number(fd.get('default_trial_days') || 5),
+      default_trial_days: Number(fd.get('default_trial_days') || 15),
       default_monthly_price: Number(fd.get('default_monthly_price') || 499),
       default_currency: String(fd.get('default_currency') || 'MXN'),
       support_whatsapp: String(fd.get('support_whatsapp') || ''),

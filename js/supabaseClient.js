@@ -70,7 +70,7 @@ export async function signOutCloud() {
 
 export const DEFAULT_PLATFORM_SETTINGS = {
   allow_public_signups: true,
-  default_trial_days: 5,
+  default_trial_days: 15,
   default_monthly_price: 499,
   default_currency: 'MXN',
   support_whatsapp: '522297721891',
@@ -434,7 +434,7 @@ export async function superAdminUpdateSettings(settings) {
   if (!sb) return { error: 'Supabase no disponible.' };
   const { data, error } = await sb.rpc('super_admin_update_settings', {
     p_allow_public_signups: Boolean(settings.allow_public_signups),
-    p_default_trial_days: Number(settings.default_trial_days || 5),
+    p_default_trial_days: Number(settings.default_trial_days || 15),
     p_default_monthly_price: Number(settings.default_monthly_price || 0),
     p_default_currency: settings.default_currency || 'MXN',
     p_support_whatsapp: settings.support_whatsapp || '',

@@ -363,7 +363,7 @@ function renderLogin(root) {
   const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   const platformSettings = store.getPlatformSettings();
   const signupsAllowed = platformSettings.allow_public_signups !== false;
-  const trialDays = Number(platformSettings.default_trial_days || 5);
+  const trialDays = Number(platformSettings.default_trial_days || 15);
   const supportWa = String(platformSettings.support_whatsapp || '522297721891').replace(/\D/g, '') || '522297721891';
 
   if (!isLocalDev && (loginTab === 'admin' || loginTab === 'technician')) {
@@ -833,7 +833,7 @@ function renderApp() {
     const totalUsersIncluded = maxAdmins + maxTechs;
 
     let badgeLabel = 'Acceso Temporal Finalizado';
-    let heading = `Tu periodo de prueba de ${Number(platformSettings.default_trial_days || 5)} días ha terminado`;
+    let heading = `Tu periodo de prueba de ${Number(platformSettings.default_trial_days || 15)} días ha terminado`;
     let desc = `La cuenta de prueba para <strong>${escapeHtml(companyName)}</strong> cumplió su vigencia. Activa tu mensualidad en <strong>Plaggo MIP</strong> para conservar toda tu información y seguir operando.`;
     let waMsg = `Hola, terminé mi prueba en Plaggo MIP (${companyName}) y quiero activar mi suscripción mensual.`;
     let showPaymentBlock = true;
