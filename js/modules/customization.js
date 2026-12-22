@@ -40,48 +40,203 @@ function darkenHex(hex, factor = 0.22) {
   return `#${[d(r), d(g), d(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
+function lightenHex(hex, amount = 0.42) {
+  const { r, g, b } = parseHex(hex);
+  const l = (v) => Math.max(0, Math.min(255, Math.round(v + (255 - v) * amount)));
+  return `#${[l(r), l(g), l(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function isDarkHex(hex) {
+  const { r, g, b } = parseHex(hex);
+  return (0.299 * r + 0.587 * g + 0.114 * b) < 110;
+}
+
 function hexAlpha(hex, alpha = 0.12) {
   const { r, g, b } = parseHex(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+const THEME_STORAGE_KEY = 'plaggo_theme_mode_v1';
+
+export const THEME_MODES = [
+  { id: 'light', label: 'Claro', desc: 'Día / Blanco limpio', iconName: 'sun', bg: '#f4f6fc', card: '#ffffff', ink: '#0f172a', border: '#c7d2fe' },
+  { id: 'dark', label: 'Oscuro', desc: 'Noche / Grafito', iconName: 'moon', bg: '#0b1120', card: '#141923', ink: '#f1f5f9', border: '#273449' },
+  { id: 'warm', label: 'Cálido', desc: 'Crema / Sepia suave', iconName: 'sunset', bg: '#f4ecd4', card: '#fbf5e4', ink: '#2f2618', border: '#d9caa4' }
+];
+
+const THEME_CYCLE_ORDER = ['light', 'dark', 'warm'];
+let themeTransitionTimer = null;
+
+function isValidThemeMode(mode) {
+  return THEME_CYCLE_ORDER.includes(mode);
+}
+
+export function getSavedUserThemeMode() {
+  try {
+    const val = localStorage.getItem(THEME_STORAGE_KEY);
+    return isValidThemeMode(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveUserThemeMode(mode) {
+  try {
+    if (isValidThemeMode(mode)) {
+      localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } else {
+      localStorage.removeItem(THEME_STORAGE_KEY);
+    }
+  } catch {
+    // Ignorar error de cuota localStorage
+  }
+}
+
+export function getActiveThemeMode(company) {
+  const userMode = getSavedUserThemeMode();
+  if (userMode) return userMode;
+  const companyMode = company?.branding?.themeMode;
+  return isValidThemeMode(companyMode) ? companyMode : 'light';
+}
+
+export function getThemeMeta(mode) {
+  return THEME_MODES.find((t) => t.id === mode) || THEME_MODES[0];
+}
+
+function spawnThemeWaveFallback(targetMode, originEl = null) {
+  const colors = { light: '#f4f6fc', dark: '#0f1218', warm: '#f4ecd4' };
+  const color = colors[targetMode] || colors.light;
+  const rect = originEl?.getBoundingClientRect?.();
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+  const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+  const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+  const overlay = document.createElement('div');
+  overlay.className = 'theme-wave-overlay';
+  overlay.style.background = color;
+  overlay.style.left = `${x}px`;
+  overlay.style.top = `${y}px`;
+  overlay.style.width = `${maxR * 2}px`;
+  overlay.style.height = `${maxR * 2}px`;
+  document.body.appendChild(overlay);
+
+  requestAnimationFrame(() => {
+    overlay.style.transform = 'translate(-50%, -50%) scale(1)';
+    overlay.style.opacity = '0';
+  });
+  setTimeout(() => overlay.remove(), 800);
+}
+
+export function runThemeTransition(applyFn, { originEl = null, targetMode = null } = {}) {
+  const root = document.documentElement;
+  const rect = originEl?.getBoundingClientRect?.();
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+  const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+  const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+  // Forzar desactivación momentánea de transiciones CSS internas durante la captura View Transition
+  if (typeof document.startViewTransition === 'function') {
+    root.classList.remove('theme-transitioning');
+    try {
+      const vt = document.startViewTransition(() => {
+        applyFn();
+      });
+      vt.ready.then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`
+            ]
+          },
+          {
+            duration: 720,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)'
+          }
+        );
+      }).catch(() => {});
+      vt.finished.catch(() => {});
+      return;
+    } catch {
+      // Fallback garantizado abajo
+    }
+  }
+
+  clearTimeout(themeTransitionTimer);
+  root.classList.add('theme-transitioning');
+  spawnThemeWaveFallback(targetMode || root.dataset.theme || 'light', originEl);
+  applyFn();
+  themeTransitionTimer = setTimeout(() => {
+    root.classList.remove('theme-transitioning');
+  }, 780);
+}
+
+export function setThemeModeAnimated(mode, company = null, originEl = null) {
+  const next = isValidThemeMode(mode) ? mode : 'light';
+  saveUserThemeMode(next);
+  runThemeTransition(() => {
+    applyBrandingTheme(company, { overrideThemeMode: next });
+  }, { originEl, targetMode: next });
+  return next;
+}
+
+export function cycleThemeMode(company = null, originEl = null) {
+  const current = getActiveThemeMode(company);
+  const idx = THEME_CYCLE_ORDER.indexOf(current);
+  const next = THEME_CYCLE_ORDER[(idx + 1) % THEME_CYCLE_ORDER.length];
+  return setThemeModeAnimated(next, company, originEl);
 }
 
 export function getCompanyBranding(company) {
   return { ...DEFAULT_BRANDING, ...(company?.branding || {}) };
 }
 
-export function applyBrandingTheme(company) {
+export function applyBrandingTheme(company, { overrideThemeMode = null } = {}) {
   const b = getCompanyBranding(company);
   const root = document.documentElement;
   const primary = /^#[0-9a-fA-F]{6}$/.test(b.primaryColor) ? b.primaryColor : DEFAULT_BRANDING.primaryColor;
+  const mode = isValidThemeMode(overrideThemeMode)
+    ? overrideThemeMode
+    : (getSavedUserThemeMode() || (isValidThemeMode(b.themeMode) ? b.themeMode : 'light'));
   const hover = darkenHex(primary, 0.22);
-  const soft = hexAlpha(primary, b.themeMode === 'dark' ? 0.24 : 0.10);
+  const soft = hexAlpha(primary, mode === 'dark' ? 0.24 : (mode === 'warm' ? 0.12 : 0.10));
   const focusRing = hexAlpha(primary, 0.24);
 
-  root.dataset.theme = b.themeMode === 'dark' ? 'dark' : 'light';
+  root.dataset.theme = mode;
   root.dataset.fontSize = b.fontSize || 'normal';
+
+  const subtleBorder = mode === 'dark' ? '#2c384b' : (mode === 'warm' ? '#d9caa4' : '#cbd5e1');
+  const subtleFrame = mode === 'dark' ? '#2c384b' : (mode === 'warm' ? '#d9caa4' : '#d6dce8');
+  const darkReadablePrimary = isDarkHex(primary) ? lightenHex(primary, 0.52) : primary;
+  const strongFrame = mode === 'dark' ? darkReadablePrimary : (mode === 'warm' ? '#c9b484' : primary);
 
   root.style.setProperty('--primary', primary);
   root.style.setProperty('--primary-hover', hover);
   root.style.setProperty('--primary-soft', soft);
+  root.style.setProperty('--primary-text', mode === 'dark' ? darkReadablePrimary : primary);
   root.style.setProperty('--cobalt', primary);
-  root.style.setProperty('--info', primary);
+  root.style.setProperty('--info', mode === 'dark' ? darkReadablePrimary : primary);
   root.style.setProperty('--info-soft', soft);
   root.style.setProperty('--accent-magenta', primary);
   root.style.setProperty('--focus-ring', focusRing);
-  root.style.setProperty('--border-strong', b.borderStyle === 'strong' ? primary : (b.themeMode === 'dark' ? '#334155' : '#cbd5e1'));
+  root.style.setProperty('--border-strong', b.borderStyle === 'strong' ? strongFrame : subtleBorder);
   root.style.setProperty('--frame-width', b.borderStyle === 'strong' ? '2px' : '1px');
-  root.style.setProperty('--frame-color', b.borderStyle === 'strong' ? primary : (b.themeMode === 'dark' ? '#334155' : '#d6dce8'));
+  root.style.setProperty('--frame-color', b.borderStyle === 'strong' ? strongFrame : subtleFrame);
   root.style.setProperty('--radius', b.cornerStyle === 'sharp' ? '5px' : '14px');
   root.style.setProperty('--radius-sm', b.cornerStyle === 'sharp' ? '4px' : '9px');
   root.style.setProperty('--pdf-accent', b.pdfUseBrandColor ? primary : '#1e293b');
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', primary);
+  if (metaTheme) {
+    metaTheme.setAttribute('content', mode === 'dark' ? '#0b1120' : (mode === 'warm' ? '#f4ecd4' : primary));
+  }
 }
 
 export function renderCustomization(container) {
   const tenant = store.getActiveTenant();
   const draft = getCompanyBranding(tenant.company);
+  draft.themeMode = getActiveThemeMode(tenant.company);
 
   function draw() {
     const activeCompany = store.getActiveTenant().company;
@@ -122,14 +277,24 @@ export function renderCustomization(container) {
           <div class="card-header">
             <h3 class="card-title">2. Apariencia de la Interfaz</h3>
           </div>
-          <div class="form-grid">
-            <div class="form-group">
-              <label class="form-label">Modo de Pantalla</label>
-              <select class="select" id="cust-theme-mode">
-                <option value="light" ${draft.themeMode === 'light' ? 'selected' : ''}>Modo Claro (Día)</option>
-                <option value="dark" ${draft.themeMode === 'dark' ? 'selected' : ''}>Modo Oscuro (Noche)</option>
-              </select>
+          <div class="form-group">
+            <label class="form-label">Modo de Pantalla (con transición animada)</label>
+            <div class="theme-mode-grid" role="radiogroup" aria-label="Modo de pantalla">
+              ${THEME_MODES.map((m) => `
+                <button type="button" class="theme-mode-card ${draft.themeMode === m.id ? 'active' : ''}" data-theme-pick="${m.id}">
+                  <span class="theme-mode-preview" style="background:${m.bg};border-color:${m.border};">
+                    <span class="theme-mode-preview-bar" style="background:${m.card};border-color:${m.border};">
+                      <span class="theme-mode-preview-dot" style="background:${m.ink};"></span>
+                      <span class="theme-mode-preview-line" style="background:${m.ink};opacity:0.45;"></span>
+                    </span>
+                  </span>
+                  <span class="theme-mode-label">${icon(m.iconName, 13)} ${escapeHtml(m.label)}</span>
+                  <span class="text-xs text-muted">${escapeHtml(m.desc)}</span>
+                </button>
+              `).join('')}
             </div>
+          </div>
+          <div class="form-grid">
             <div class="form-group">
               <label class="form-label">Marcos y Líneas</label>
               <select class="select" id="cust-border-style">
@@ -211,15 +376,39 @@ export function renderCustomization(container) {
       </div>
     `;
 
-    function previewNow() {
-      applyBrandingTheme({ ...activeCompany, branding: draft });
+    function previewNow(withAnimation = false, originEl = null) {
+      if (withAnimation) {
+        runThemeTransition(() => {
+          applyBrandingTheme({ ...activeCompany, branding: draft }, { overrideThemeMode: draft.themeMode });
+        }, { originEl, targetMode: draft.themeMode });
+      } else {
+        applyBrandingTheme({ ...activeCompany, branding: draft }, { overrideThemeMode: draft.themeMode });
+      }
     }
 
     container.querySelectorAll('[data-preset-hex]').forEach((btn) => {
       btn.addEventListener('click', () => {
         draft.primaryColor = btn.dataset.presetHex;
-        previewNow();
+        previewNow(true, btn);
         draw();
+      });
+    });
+
+    container.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.themeMode = btn.dataset.themePick;
+        saveUserThemeMode(draft.themeMode);
+        previewNow(true, btn);
+        const topBtn = document.getElementById('quick-theme-btn');
+        if (topBtn) {
+          const meta = getThemeMeta(draft.themeMode);
+          topBtn.innerHTML = icon(meta.iconName, 15);
+          topBtn.title = `Tema: ${meta.label} (clic para cambiar)`;
+          topBtn.dataset.themeMode = meta.id;
+        }
+        container.querySelectorAll('[data-theme-pick]').forEach((card) => {
+          card.classList.toggle('active', card.dataset.themePick === draft.themeMode);
+        });
       });
     });
 
@@ -288,15 +477,19 @@ export function renderCustomization(container) {
 
     container.querySelector('#cust-save-btn')?.addEventListener('click', () => {
       draft.pdfFooterText = (container.querySelector('#cust-pdf-footer')?.value || '').trim();
+      saveUserThemeMode(draft.themeMode);
       store.updateCompanyConfig({ branding: { ...draft } });
-      applyBrandingTheme(store.getActiveTenant().company);
+      previewNow(true);
       showToast('Personalización guardada correctamente.', 'ok');
     });
 
     container.querySelector('#cust-reset-btn')?.addEventListener('click', () => {
       Object.assign(draft, DEFAULT_BRANDING);
+      saveUserThemeMode(DEFAULT_BRANDING.themeMode);
       store.updateCompanyConfig({ branding: { ...DEFAULT_BRANDING } });
-      applyBrandingTheme(store.getActiveTenant().company);
+      runThemeTransition(() => {
+        applyBrandingTheme(store.getActiveTenant().company, { overrideThemeMode: DEFAULT_BRANDING.themeMode });
+      });
       showToast('Diseño oficial Plaggo MIP restablecido.', 'ok');
       draw();
     });

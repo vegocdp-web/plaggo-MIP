@@ -1,6 +1,8 @@
 import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
+import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
+import { consumeSpiderPull, hideSpider, playSpiderNavigation, syncSpiderPerch } from './components/spiderNav.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -15,7 +17,7 @@ import {
   renderClientPortalView
 } from './modules/clientPortal.js';
 import { renderClients } from './modules/clients.js';
-import { applyBrandingTheme, renderCustomization } from './modules/customization.js';
+import { applyBrandingTheme, cycleThemeMode, getActiveThemeMode, getThemeMeta, renderCustomization } from './modules/customization.js';
 import { renderDashboard } from './modules/dashboard.js';
 import { renderFieldReport } from './modules/fieldReport.js';
 import { renderInventory } from './modules/inventory.js';
@@ -69,6 +71,7 @@ const CLIENT_DOT_COLORS = ['#84cc16', '#e11d48', '#7c3aed', '#0ea5e9', '#f59e0b'
 let activeRoute = 'dashboard';
 let routeParams = {};
 let mobileSidebarOpen = false;
+let desktopSidebarCollapsed = false;
 let notifOpen = false;
 let searchQuery = '';
 let dismissedAnnouncementText = '';
@@ -370,156 +373,176 @@ function renderLogin(root) {
     loginTab = 'cloud';
   }
 
+  const isCompanyTab = loginTab === 'cloud' || loginTab === 'cloudSignup';
+  const isDemoTab = loginTab === 'admin' || loginTab === 'technician';
+  const subtitle =
+    loginTab === 'cloudSignup' ? `Crea tu cuenta · ${trialDays} día${trialDays === 1 ? '' : 's'} gratis` :
+    loginTab === 'cloudTech' ? 'Acceso rápido para técnicos de campo' :
+    loginTab === 'clientPortal' ? 'Consulta tus reportes y certificados' :
+    loginTab === 'admin' ? 'Acceso demo local (Administrador)' :
+    loginTab === 'technician' ? 'Acceso demo local (Técnico)' :
+    'El cerebro digital de tu empresa MIP';
+
   root.innerHTML = `
     <div class="login-shell">
-      <div class="card view-enter login-card">
-        <div style="margin-bottom:18px;">
-          <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo">
-          <div class="brand-slogan brand-slogan-lg">El cerebro digital de tu empresa MIP.</div>
-          <div class="text-xs text-muted" style="margin-top:4px;">Control de Plagas Profesional · LATAM</div>
-        </div>
+      <div class="login-card view-enter">
+        <header class="login-head">
+          <div class="login-brand-row">
+            <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="login-brand-mark">
+            <span class="login-brand-name">Plaggo MIP</span>
+          </div>
+          <p class="login-subtitle">${escapeHtml(subtitle)}</p>
+        </header>
 
         ${platformSettings.maintenance_mode ? `
-          <div class="alert alert-warn" style="margin-bottom:12px;">
-            <span class="text-xs"><strong>Mantenimiento programado:</strong> Solo acceso de Súper Administrador habilitado en este momento.</span>
+          <div class="login-banner login-banner-warn">
+            <strong>Mantenimiento:</strong> solo acceso de Súper Administrador.
           </div>
         ` : ''}
 
-        <div class="tabs login-tabs" style="margin-bottom:16px;">
-          <button type="button" class="tab-btn ${loginTab === 'cloud' ? 'active' : ''}" data-login-tab="cloud">Iniciar Sesión</button>
-          <button type="button" class="tab-btn ${loginTab === 'cloudSignup' ? 'active' : ''}" data-login-tab="cloudSignup">Crear Empresa</button>
-          <button type="button" class="tab-btn ${loginTab === 'cloudTech' ? 'active' : ''}" data-login-tab="cloudTech">Técnico</button>
-          <button type="button" class="tab-btn ${loginTab === 'clientPortal' ? 'active' : ''}" data-login-tab="clientPortal">Portal Cliente</button>
-          ${isLocalDev ? `
-            <button type="button" class="tab-btn ${loginTab === 'admin' ? 'active' : ''}" data-login-tab="admin">Demo Admin</button>
-            <button type="button" class="tab-btn ${loginTab === 'technician' ? 'active' : ''}" data-login-tab="technician">Demo Técnico</button>
-          ` : ''}
+        <div class="login-segmented" role="tablist" aria-label="Tipo de acceso">
+          <button type="button" role="tab" aria-selected="${isCompanyTab}" class="login-seg-btn ${isCompanyTab ? 'active' : ''}" data-login-tab="cloud">Empresa</button>
+          <button type="button" role="tab" aria-selected="${loginTab === 'cloudTech'}" class="login-seg-btn ${loginTab === 'cloudTech' ? 'active' : ''}" data-login-tab="cloudTech">Técnico</button>
+          <button type="button" role="tab" aria-selected="${loginTab === 'clientPortal'}" class="login-seg-btn ${loginTab === 'clientPortal' ? 'active' : ''}" data-login-tab="clientPortal">Cliente</button>
         </div>
 
-        ${loginError ? `<div class="alert alert-danger" style="margin-bottom:12px;"><span class="text-xs">${escapeHtml(loginError)}</span></div>` : ''}
-        ${loginInfo ? `<div class="alert" style="margin-bottom:12px;background:var(--ok-soft);border:1px solid var(--ok-border);color:var(--ok);"><span class="text-xs">${escapeHtml(loginInfo)}</span></div>` : ''}
+        ${loginError ? `<div class="login-banner login-banner-error">${escapeHtml(loginError)}</div>` : ''}
+        ${loginInfo ? `<div class="login-banner login-banner-ok">${escapeHtml(loginInfo)}</div>` : ''}
 
         ${loginTab === 'cloud' ? `
-          <form id="login-cloud-form">
-            <div class="form-group">
-              <label class="form-label">Correo electrónico *</label>
-              <input type="email" class="input" name="email" required placeholder="tu@empresa.com">
+          <form id="login-cloud-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="lc-email">Correo</label>
+              <input id="lc-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="tu@empresa.com">
             </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña *</label>
-              <input type="password" class="input" name="password" required placeholder="••••••••">
+            <div class="login-field">
+              <label class="login-label" for="lc-pass">Contraseña</label>
+              <input id="lc-pass" type="password" class="login-input" name="password" required autocomplete="current-password" placeholder="••••••••">
             </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-login-btn" style="margin-top:8px;">Iniciar Sesión en la Nube</button>
+            <button type="submit" class="login-submit" id="cloud-login-btn">Entrar</button>
           </form>
+          <div class="login-switch-row">
+            ¿Nuevo en Plaggo?
+            <button type="button" class="login-text-link" data-login-tab="cloudSignup">Crear empresa (${trialDays} días gratis)</button>
+          </div>
         ` : loginTab === 'cloudSignup' ? (signupsAllowed ? `
-          <form id="signup-cloud-form">
-            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
-              <span class="text-xs">Incluye <strong>${trialDays} día${trialDays === 1 ? '' : 's'} de prueba gratuita</strong> con acceso completo.</span>
+          <form id="signup-cloud-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="sc-company">Empresa</label>
+              <input id="sc-company" class="login-input" name="companyName" required placeholder="Control Sanitario del Norte">
             </div>
-            <div class="form-group">
-              <label class="form-label">Nombre de tu Empresa *</label>
-              <input class="input" name="companyName" required placeholder="Ej. Control Sanitario del Norte">
-            </div>
-            <div class="form-grid">
-              <div class="form-group">
-                <label class="form-label">Tu Nombre *</label>
-                <input class="input" name="fullName" required placeholder="Ing. Juan Pérez">
+            <div class="login-two-col">
+              <div class="login-field">
+                <label class="login-label" for="sc-name">Tu nombre</label>
+                <input id="sc-name" class="login-input" name="fullName" required placeholder="Juan Pérez">
               </div>
-              <div class="form-group">
-                <label class="form-label">País</label>
-                <select class="select" name="regionCode">
+              <div class="login-field">
+                <label class="login-label" for="sc-country">País</label>
+                <select id="sc-country" class="login-input" name="regionCode">
                   ${LATAM_COUNTRIES.map((c) => `<option value="${c.code}" ${c.code === 'MX' ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>
             </div>
-            <div class="form-group">
-              <label class="form-label">Correo electrónico *</label>
-              <input type="email" class="input" name="email" required placeholder="tu@empresa.com">
+            <div class="login-field">
+              <label class="login-label" for="sc-email">Correo</label>
+              <input id="sc-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="tu@empresa.com">
             </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña (mín. 6 caracteres) *</label>
-              <input type="password" class="input" name="password" required minlength="6" placeholder="••••••••">
+            <div class="login-field">
+              <label class="login-label" for="sc-pass">Contraseña</label>
+              <input id="sc-pass" type="password" class="login-input" name="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
             </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-signup-btn" style="margin-top:8px;">Crear Empresa y Entrar</button>
+            <button type="submit" class="login-submit" id="cloud-signup-btn">Crear cuenta</button>
           </form>
+          <div class="login-switch-row">
+            ¿Ya tienes cuenta?
+            <button type="button" class="login-text-link" data-login-tab="cloud">Iniciar sesión</button>
+          </div>
         ` : `
-          <div style="text-align:center;padding:12px 4px;">
-            <span class="badge badge-warn" style="margin-bottom:10px;">Registro por Invitación</span>
-            <p class="text-sm text-secondary" style="margin-bottom:14px;">
-              El registro abierto de nuevas empresas está temporalmente pausado. Contáctanos por WhatsApp para habilitar tu cuenta en <strong>Plaggo MIP</strong>.
-            </p>
-            <a class="btn btn-whatsapp btn-block" href="https://wa.me/${supportWa}?text=${encodeURIComponent('Hola, me interesa probar Plaggo MIP para mi empresa.')}" target="_blank" rel="noopener">Solicitar Acceso por WhatsApp</a>
+          <div class="login-paused">
+            <p>El registro abierto está pausado temporalmente. Solicita acceso directo por WhatsApp.</p>
+            <a class="btn btn-whatsapp btn-block" href="https://wa.me/${supportWa}?text=${encodeURIComponent('Hola, me interesa probar Plaggo MIP para mi empresa.')}" target="_blank" rel="noopener">Solicitar acceso</a>
+            <div class="login-switch-row" style="margin-top:12px;">
+              <button type="button" class="login-text-link" data-login-tab="cloud">Volver a iniciar sesión</button>
+            </div>
           </div>
         `) : loginTab === 'cloudTech' ? `
-          <form id="login-cloud-tech-form">
-            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
-              <span class="text-xs">Acceso para técnicos de campo: consulta <strong>Mi Ruta</strong>, llena tu <strong>Reporte en Campo</strong> y actualiza tu <strong>Inventario</strong> desde el celular.</span>
+          <form id="login-cloud-tech-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="lt-id">Teléfono o correo</label>
+              <input id="lt-id" class="login-input" name="identifier" required placeholder="55 1234 5678">
             </div>
-            <div class="form-group">
-              <label class="form-label">Teléfono / WhatsApp o Correo *</label>
-              <input class="input" name="identifier" required placeholder="Ej. 55 1234 5678 o tecnico@empresa.com">
+            <div class="login-field">
+              <label class="login-label" for="lt-pin">PIN o contraseña</label>
+              <input id="lt-pin" type="password" class="login-input mono" name="pin" required placeholder="••••">
             </div>
-            <div class="form-group">
-              <label class="form-label">PIN o contraseña *</label>
-              <input type="password" class="input mono" name="pin" required placeholder="••••">
-            </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="cloud-tech-login-btn" style="margin-top:8px;">Entrar a Mi Ruta</button>
+            <button type="submit" class="login-submit" id="cloud-tech-login-btn">Entrar a Mi Ruta</button>
           </form>
         ` : loginTab === 'clientPortal' ? `
-          <form id="login-client-portal-form">
-            <div class="alert alert-info" style="margin-bottom:12px;padding:8px 12px;">
-              <span class="text-xs">Consulta y descarga tus <strong>reportes, certificados y Carpeta Sanitaria</strong> emitidos por tu proveedor de control de plagas.</span>
+          <form id="login-client-portal-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="cp-email">Correo</label>
+              <input id="cp-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="gerente@tuempresa.com">
             </div>
-            <div class="form-group">
-              <label class="form-label">Correo electrónico *</label>
-              <input type="email" class="input" name="email" required placeholder="gerente@tuempresa.com">
+            <div class="login-field">
+              <label class="login-label" for="cp-pass">Contraseña</label>
+              <input id="cp-pass" type="password" class="login-input" name="password" required autocomplete="current-password" placeholder="••••••••">
             </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña *</label>
-              <input type="password" class="input" name="password" required placeholder="••••••••">
-            </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" id="client-portal-login-btn" style="margin-top:8px;">Entrar a Mis Documentos</button>
+            <button type="submit" class="login-submit" id="client-portal-login-btn">Ver mis documentos</button>
           </form>
         ` : loginTab === 'admin' ? `
-          <form id="login-admin-form">
-            <div class="form-group">
-              <label class="form-label">Correo electrónico (Demo local)</label>
-              <input type="email" class="input" name="email" required placeholder="alejandro@plaggomx.com" value="alejandro@plaggomx.com">
+          <form id="login-admin-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="da-email">Correo (Demo local)</label>
+              <input id="da-email" type="email" class="login-input" name="email" required value="alejandro@plaggomx.com">
             </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña</label>
-              <input type="password" class="input" name="password" required placeholder="••••••••" value="admin123">
+            <div class="login-field">
+              <label class="login-label" for="da-pass">Contraseña</label>
+              <input id="da-pass" type="password" class="login-input" name="password" required value="admin123">
             </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:8px;">Ingresar en Modo Demo Local</button>
+            <button type="submit" class="login-submit">Entrar (Demo)</button>
           </form>
+          <div class="login-switch-row">
+            <button type="button" class="login-text-link" data-login-tab="cloud">Volver al acceso real</button>
+          </div>
         ` : `
-          <form id="login-tech-form">
-            <div class="form-group">
-              <label class="form-label">Teléfono / WhatsApp (Demo local)</label>
-              <input class="input" name="phone" required placeholder="55 3210 4411" value="55 3210 4411">
+          <form id="login-tech-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label" for="dt-phone">Teléfono (Demo local)</label>
+              <input id="dt-phone" class="login-input" name="phone" required value="55 3210 4411">
             </div>
-            <div class="form-group">
-              <label class="form-label">PIN de acceso (4 dígitos)</label>
-              <input type="password" class="input mono" name="pin" required maxlength="6" placeholder="1234" value="1234">
+            <div class="login-field">
+              <label class="login-label" for="dt-pin">PIN</label>
+              <input id="dt-pin" type="password" class="login-input mono" name="pin" required maxlength="6" value="1234">
             </div>
-            <button type="submit" class="btn btn-primary btn-lg btn-block" style="margin-top:8px;">Ingresar a Mi Ruta (Demo)</button>
+            <button type="submit" class="login-submit">Entrar a Mi Ruta (Demo)</button>
           </form>
+          <div class="login-switch-row">
+            <button type="button" class="login-text-link" data-login-tab="cloud">Volver al acceso real</button>
+          </div>
         `}
 
         ${isLocalDev ? `
-          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
-            <div class="text-xs text-muted" style="margin-bottom:8px;">Accesos rápidos de prueba (Demo local):</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm" data-quick-admin="alejandro@plaggomx.com">Admin 1 MX</button>
-              <button type="button" class="btn btn-sm" data-quick-admin="mariana@plaggomx.com">Admin 2 MX</button>
-              <button type="button" class="btn btn-sm" data-quick-tech="55 3210 4411">Técnico MX</button>
-              <button type="button" class="btn btn-sm" data-quick-admin="camila@andinas.co">Admin Colombia</button>
+          <details class="login-demo-drawer" ${isDemoTab ? 'open' : ''}>
+            <summary>Entorno de prueba local</summary>
+            <div class="login-demo-grid">
+              <button type="button" class="login-demo-chip" data-quick-admin="alejandro@plaggomx.com">Admin MX</button>
+              <button type="button" class="login-demo-chip" data-quick-admin="mariana@plaggomx.com">Admin 2 MX</button>
+              <button type="button" class="login-demo-chip" data-quick-tech="55 3210 4411">Técnico MX</button>
+              <button type="button" class="login-demo-chip" data-quick-admin="camila@andinas.co">Admin CO</button>
             </div>
-          </div>
+            <div class="login-demo-links">
+              <button type="button" class="login-text-link" data-login-tab="admin">Form Demo Admin</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="login-text-link" data-login-tab="technician">Form Demo Técnico</button>
+            </div>
+          </details>
         ` : ''}
       </div>
+      <div class="login-caption">Control de Plagas Profesional · LATAM</div>
     </div>
   `;
+
+  enhanceLoginInputs(root);
 
   root.querySelectorAll('[data-login-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -532,21 +555,27 @@ function renderLogin(root) {
 
   root.querySelector('#login-cloud-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const form = e.target;
     const btn = root.querySelector('#cloud-login-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Conectando...'; }
-    const fd = new FormData(e.target);
+    const passInput = form.querySelector('input[name="password"]');
+    const fd = new FormData(form);
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    const verifier = startLoginVerifier(passInput);
     const res = await signInCloud(fd.get('email'), fd.get('password'));
     if (res.error) {
+      await verifier.resolve(false);
       loginError = res.error.message || 'No se pudo iniciar sesión en Supabase.';
       renderLogin(root);
       return;
     }
     const hyd = await store.hydrateFromCloud();
     if (!hyd?.ok) {
+      await verifier.resolve(false);
       loginError = hyd?.error || 'Sesión iniciada pero falta ejecutar supabase/schema.sql en tu proyecto Supabase.';
       renderLogin(root);
       return;
     }
+    await verifier.resolve(true);
     loginError = '';
     loginInfo = '';
     activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
@@ -593,16 +622,20 @@ function renderLogin(root) {
 
   root.querySelector('#login-cloud-tech-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const form = e.target;
     const btn = root.querySelector('#cloud-tech-login-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Conectando...'; }
-    const fd = new FormData(e.target);
+    const pinInput = form.querySelector('input[name="pin"]');
+    const fd = new FormData(form);
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
     const identifier = String(fd.get('identifier') || '').trim();
     const pin = String(fd.get('pin') || '').trim();
+    const verifier = startLoginVerifier(pinInput);
 
     const res = await signInTechnicianCloud(identifier, pin);
     if (res?.ok && res?.payload) {
       const applied = store.applyCloudTechnicianPayload(res.sessionToken, res.payload);
       if (applied.ok) {
+        await verifier.resolve(true);
         loginError = '';
         loginInfo = '';
         activeRoute = 'workOrders';
@@ -622,21 +655,26 @@ function renderLogin(root) {
       }
     }
 
+    await verifier.resolve(false);
     loginError = res?.error || 'Teléfono/correo o PIN incorrectos.';
     renderLogin(root);
   });
 
   root.querySelector('#login-client-portal-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const form = e.target;
     const btn = root.querySelector('#client-portal-login-btn');
+    const passInput = form.querySelector('input[name="password"]');
+    const fd = new FormData(form);
     if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
-    const fd = new FormData(e.target);
     const email = String(fd.get('email') || '').trim();
     const password = String(fd.get('password') || '');
+    const verifier = startLoginVerifier(passInput);
 
     // Intentar primero en Supabase Cloud
     const res = await loginClientPortal(email, password);
     if (res?.ok && res?.data) {
+      await verifier.resolve(true);
       loginError = '';
       loginInfo = '';
       activePortalSession = { data: res.data, authMode: 'credentials', authCreds: { email, password } };
@@ -648,6 +686,7 @@ function renderLogin(root) {
     if (isLocalDev) {
       const localHit = findLocalPortalByCredentials(email, password);
       if (localHit) {
+        await verifier.resolve(true);
         loginError = '';
         loginInfo = '';
         activePortalSession = { data: buildLocalClientPortalPayload(localHit.client.id), authMode: 'credentials' };
@@ -656,34 +695,49 @@ function renderLogin(root) {
       }
     }
 
+    await verifier.resolve(false);
     loginError = res?.error || 'Correo o contraseña incorrectos.';
     renderLogin(root);
   });
 
-  root.querySelector('#login-admin-form')?.addEventListener('submit', (e) => {
+  root.querySelector('#login-admin-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
+    const form = e.target;
+    const btn = form.querySelector('button[type="submit"]');
+    const passInput = form.querySelector('input[name="password"]');
+    const fd = new FormData(form);
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    const verifier = startLoginVerifier(passInput);
     const res = store.loginAdmin(fd.get('email'), fd.get('password'));
     if (!res.ok) {
+      await verifier.resolve(false);
       loginError = res.error;
       renderLogin(root);
       return;
     }
+    await verifier.resolve(true);
     loginError = '';
     activeRoute = 'dashboard';
     showToast(`Bienvenido, ${res.session.name}`, 'ok');
     renderApp();
   });
 
-  root.querySelector('#login-tech-form')?.addEventListener('submit', (e) => {
+  root.querySelector('#login-tech-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
+    const form = e.target;
+    const btn = form.querySelector('button[type="submit"]');
+    const pinInput = form.querySelector('input[name="pin"]');
+    const fd = new FormData(form);
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    const verifier = startLoginVerifier(pinInput);
     const res = store.loginTechnician(fd.get('phone'), fd.get('pin'));
     if (!res.ok) {
+      await verifier.resolve(false);
       loginError = res.error;
       renderLogin(root);
       return;
     }
+    await verifier.resolve(true);
     loginError = '';
     activeRoute = 'workOrders';
     showToast(`Bienvenido, ${res.session.name}`, 'ok');
@@ -765,11 +819,13 @@ function renderApp() {
   if (!root) return;
 
   if (window.location.hash.startsWith('#verify=')) {
+    hideSpider();
     renderPublicCertificateVerification(root, window.location.hash.slice(8));
     return;
   }
 
   if (window.location.hash.startsWith('#quote=')) {
+    hideSpider();
     const qToken = decodeURIComponent(window.location.hash.slice(7).trim());
     if (qToken && activeQuoteHashAttempted !== qToken) {
       activeQuoteHashAttempted = qToken;
@@ -782,6 +838,7 @@ function renderApp() {
   }
 
   if (activePortalSession?.data) {
+    hideSpider();
     const aiHost = document.getElementById('ai-assistant-root');
     if (aiHost) aiHost.innerHTML = '';
     renderClientPortalView(root, {
@@ -794,6 +851,7 @@ function renderApp() {
   }
 
   if (window.location.hash.startsWith('#portal=')) {
+    hideSpider();
     const token = decodeURIComponent(window.location.hash.slice(8).trim());
     if (token && portalHashAttempted !== token) {
       portalHashAttempted = token;
@@ -806,6 +864,7 @@ function renderApp() {
   }
 
   if (!state.session) {
+    hideSpider();
     applyBrandingTheme(null);
     renderLogin(root);
     syncAiAssistant({ activeRoute, navigate });
@@ -958,7 +1017,7 @@ function renderApp() {
   const showAnnouncement = Boolean(activeAnnouncement && activeAnnouncement !== dismissedAnnouncementText);
 
   root.innerHTML = `
-    <div class="app-shell ${isTech ? 'tech-mode' : ''}">
+    <div class="app-shell ${isTech ? 'tech-mode' : ''} ${!isTech && desktopSidebarCollapsed ? 'sidebar-collapsed' : ''}">
       ${!isTech ? `
         <aside class="icon-rail" aria-label="Accesos rápidos">
           <div class="rail-group">
@@ -969,7 +1028,7 @@ function renderApp() {
             <button type="button" class="rail-btn ${activeRoute === 'clients' ? 'active' : ''}" data-route="clients" title="Clientes">${icon('users', 18)}</button>
             <button type="button" class="rail-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport" title="Reporte en Campo">${icon('smartphone', 18)}</button>
             <button type="button" class="rail-btn ${activeRoute === 'teamSettings' ? 'active' : ''}" data-route="teamSettings" title="Empresa, País y Técnicos">${icon('settings', 18)}</button>
-            ${isSuperAdmin ? `<button type="button" class="rail-btn ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" title="Control Maestro · Súper Admin" style="color:var(--primary);">${icon('crown', 18)}</button>` : ''}
+            ${isSuperAdmin ? `<button type="button" class="rail-btn ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" title="Control Maestro · Súper Admin" style="color:var(--primary-text, var(--primary));">${icon('crown', 18)}</button>` : ''}
           </div>
           <div class="rail-group">
             <button type="button" class="rail-btn" id="reset-demo-btn" title="Restaurar datos de prueba">${icon('refresh-cw', 17)}</button>
@@ -999,7 +1058,7 @@ function renderApp() {
           <nav class="sidebar-nav" aria-label="Módulos principales">
             ${isSuperAdmin ? `
               <div class="nav-section-label">Control Maestro</div>
-              <button type="button" class="nav-item ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" style="${activeRoute !== 'superAdmin' ? 'background:var(--primary-soft);color:var(--primary);font-weight:700;' : ''}">
+              <button type="button" class="nav-item ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" style="${activeRoute !== 'superAdmin' ? 'background:var(--primary-soft);color:var(--primary-text, var(--primary));font-weight:700;' : ''}">
                 ${icon('crown', 16)}
                 <span>Súper Admin</span>
                 <span class="nav-count" style="background:var(--primary);color:#fff;">PRO</span>
@@ -1051,6 +1110,10 @@ function renderApp() {
               <button type="button" class="btn btn-sm" id="sa-quick-lab-btn" title="Solo visible para ti (Súper Admin): probar vistas en 1 clic">${icon('eye', 14)} Probar Vistas</button>
             ` : ''}
             ${!isTech ? renderNotificationsBellHTML(tenant, region.locale, notifOpen) : ''}
+            ${(() => {
+              const tMeta = getThemeMeta(getActiveThemeMode(tenant.company));
+              return `<button type="button" class="theme-toggle-btn" id="quick-theme-btn" data-theme-mode="${escapeHtml(tMeta.id)}" title="Tema: ${escapeHtml(tMeta.label)} (clic para cambiar)" aria-label="Cambiar tema de color">${icon(tMeta.iconName, 15)}</button>`;
+            })()}
             ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Asistente IA para Plaggo MIP y Manejo Integral de Plagas">
@@ -1101,9 +1164,31 @@ function renderApp() {
     </div>
   `;
 
-  root.querySelectorAll('[data-route]').forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.route)));
-  root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', () => navigate('workOrders', { openNew: true }));
-  root.querySelectorAll('[data-jump-client]').forEach((btn) => btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.jumpClient })));
+  root.querySelectorAll('[data-route]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.route;
+      const isSidebarNav = Boolean(btn.closest('.sidebar, .icon-rail'));
+      if (isSidebarNav) {
+        playSpiderNavigation(btn, () => navigate(target), { sameRoute: activeRoute === target });
+      } else {
+        navigate(target);
+      }
+    });
+  });
+  root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    playSpiderNavigation(btn, () => navigate('workOrders', { openNew: true }));
+  });
+  root.querySelectorAll('[data-jump-client]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const isSidebarNav = Boolean(btn.closest('.sidebar, .icon-rail'));
+      if (isSidebarNav) {
+        playSpiderNavigation(btn, () => navigate('clients', { clientId: btn.dataset.jumpClient }));
+      } else {
+        navigate('clients', { clientId: btn.dataset.jumpClient });
+      }
+    });
+  });
 
   const searchInput = root.querySelector('#global-search-input');
   const dropdownHost = root.querySelector('#global-search-dropdown');
@@ -1136,15 +1221,59 @@ function renderApp() {
   searchInput?.addEventListener('input', (e) => { searchQuery = e.target.value; updateSearchDropdown(); });
   searchInput?.addEventListener('focus', () => { if (searchQuery.trim()) updateSearchDropdown(); });
 
-  root.querySelector('#open-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = true; renderApp(); });
-  root.querySelector('#close-sidebar-btn')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
-  root.querySelector('#sidebar-backdrop')?.addEventListener('click', () => { mobileSidebarOpen = false; renderApp(); });
+  const setSidebarOpenState = (open) => {
+    const isDesktop = window.innerWidth > 960;
+    const shellEl = root.querySelector('.app-shell');
+    const sidebarEl = root.querySelector('.sidebar');
+    const backdropEl = root.querySelector('#sidebar-backdrop');
+    if (!sidebarEl) return;
+    if (isDesktop) {
+      desktopSidebarCollapsed = !open;
+      shellEl?.classList.toggle('sidebar-collapsed', desktopSidebarCollapsed);
+      if (open) {
+        sidebarEl.classList.remove('sidebar-just-opened');
+        void sidebarEl.offsetWidth;
+        sidebarEl.classList.add('sidebar-just-opened');
+        setTimeout(() => sidebarEl.classList.remove('sidebar-just-opened'), 520);
+      }
+      setTimeout(() => syncSpiderPerch(), 440);
+      return;
+    }
+    mobileSidebarOpen = Boolean(open);
+    sidebarEl.classList.toggle('open', mobileSidebarOpen);
+    backdropEl?.classList.toggle('open', mobileSidebarOpen);
+    if (mobileSidebarOpen) {
+      sidebarEl.classList.remove('sidebar-just-opened');
+      void sidebarEl.offsetWidth;
+      sidebarEl.classList.add('sidebar-just-opened');
+      setTimeout(() => sidebarEl.classList.remove('sidebar-just-opened'), 520);
+    }
+  };
+
+  root.querySelector('#open-sidebar-btn')?.addEventListener('click', () => {
+    const isDesktop = window.innerWidth > 960;
+    setSidebarOpenState(isDesktop ? desktopSidebarCollapsed : !mobileSidebarOpen);
+  });
+  root.querySelector('#close-sidebar-btn')?.addEventListener('click', () => setSidebarOpenState(false));
+  root.querySelector('#sidebar-backdrop')?.addEventListener('click', () => setSidebarOpenState(false));
   root.querySelector('#dismiss-announcement-btn')?.addEventListener('click', () => {
     dismissedAnnouncementText = activeAnnouncement;
     renderApp();
   });
 
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
+  root.querySelector('#quick-theme-btn')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const nextMode = cycleThemeMode(tenant.company, btn);
+    const nextMeta = getThemeMeta(nextMode);
+    btn.innerHTML = icon(nextMeta.iconName, 15);
+    btn.title = `Tema: ${nextMeta.label} (clic para cambiar)`;
+    btn.dataset.themeMode = nextMeta.id;
+    document.querySelectorAll('[data-theme-pick]').forEach((card) => {
+      card.classList.toggle('active', card.dataset.themePick === nextMode);
+    });
+    showToast(`Tema cambiado a ${nextMeta.label}.`, 'info', 1800);
+  });
   root.querySelector('#sa-quick-lab-btn')?.addEventListener('click', () => {
     const clients = tenant.clients || [];
     const quotes = tenant.quotes || [];
@@ -1331,17 +1460,23 @@ function renderApp() {
   });
 
   const moduleContainer = root.querySelector('#module-container');
+  const spiderPulled = consumeSpiderPull();
   if (moduleContainer) {
-    moduleContainer.classList.remove('view-enter');
+    moduleContainer.classList.remove('view-enter', 'spider-pull-in');
     void moduleContainer.offsetWidth;
-    moduleContainer.classList.add('view-enter');
+    moduleContainer.classList.add(spiderPulled ? 'spider-pull-in' : 'view-enter');
     renderActiveModule(moduleContainer);
   }
   syncAiAssistant({ activeRoute, navigate });
+  if (!isTech) {
+    syncSpiderPerch();
+  } else {
+    hideSpider();
+  }
 }
 
 document.addEventListener('pointerdown', (e) => {
-  const btn = e.target.closest('.btn, .sidebar-quick-btn');
+  const btn = e.target.closest('.btn:not(#open-sidebar-btn):not(#close-sidebar-btn)');
   if (!btn || btn.disabled) return;
   const rect = btn.getBoundingClientRect();
   const size = Math.max(rect.width, rect.height);

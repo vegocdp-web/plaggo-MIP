@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f8ff">
+  <meta name="robots" content="index, follow">
+  <title>Plaggo MIP | Software de Control de Plagas para LATAM — NOM-256, QR y Croquis</title>
+  <meta name="description" content="El cerebro digital de tu empresa de Manejo Integrado de Plagas (MIP). Órdenes de trabajo, reportes offline con QR y croquis interactivo, certificados NOM-256, inventario RSCO, carpeta de auditoría y portal de clientes. Actualmente en pruebas en campo con acceso gratuito.">
+  <link rel="canonical" href="https://plaggo.app/conocenos/">
+  <link rel="icon" href="../assets/plaggo-mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/plaggo-mark.png">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_MX">
+  <meta property="og:url" content="https://plaggo.app/conocenos/">
+  <meta property="og:title" content="Plaggo MIP | El cerebro digital de tu empresa de control de plagas">
+  <meta property="og:description" content="Reportes en campo con QR, croquis interactivo, certificados NOM-256/LATAM, inventario RSCO y portal de clientes. Funciona sin internet. Actualmente en pruebas en campo con prueba gratuita.">
+  <meta property="og:image" content="https://plaggo.app/assets/plaggo-logo.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Plaggo MIP | Software de Control de Plagas LATAM">
+  <meta name="twitter:description" content="Digitaliza tus órdenes, reportes QR, croquis y certificados sanitarios en 19 países de LATAM.">
+  <meta name="twitter:image" content="https://plaggo.app/assets/plaggo-logo.png">
+
+  <!-- Tipografía -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="./styles.css?v=6">
+
+  <!-- Datos estructurados SEO -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Plaggo MIP",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, iOS, Android (PWA)",
+      "url": "https://plaggo.app/conocenos/",
+      "description": "Software SaaS PWA para empresas de Manejo Integrado de Plagas (MIP) en Latinoamérica: órdenes de trabajo NOM-256, reportes con QR y croquis interactivo, certificados sanitarios, inventario RSCO y portal de clientes. Actualmente en etapa de pruebas en campo con acceso gratuito."
+    }
+  </script>
+</head>
+<body>
+  <!-- ==================== INTRO ANIMADA PLAGGO ==================== -->
+  <div class="intro-splash" id="introSplash" role="dialog" aria-modal="true" aria-label="Animación de bienvenida de Plaggo">
+    <div class="intro-aura" id="introAura" aria-hidden="true"></div>
+    <div class="intro-lockup" id="introLockup" aria-hidden="true">
+      <div class="intro-mark-wrap" id="introMarkWrap">
+        <img src="../assets/plaggo-mark.png" alt="" class="intro-mark" width="90" height="90" decoding="sync" fetchpriority="high">
+        <span class="intro-sheen"></span>
+      </div>
+      <div class="intro-word-mask" id="introWordMask">
+        <span class="intro-word" id="introWord">Plaggo</span>
+      </div>
+    </div>
+    <button class="intro-skip" id="introSkip" type="button">Saltar intro</button>
+  </div>
+
+  <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+  <!-- ==================== NAVBAR ==================== -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-inner">
+      <a href="#inicio" class="brand" aria-label="Plaggo MIP - Inicio">
+        <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-logo" width="142" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#demo">Demo interactiva</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#acceso">Acceso de prueba</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="../index.html" class="btn btn-ghost btn-sm">Iniciar sesión</a>
+        <a href="../index.html" class="btn btn-lime btn-sm">
+          <span>Prueba gratis</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileMenu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu" id="mobileMenu" hidden>
+      <div class="container mobile-menu-inner">
+        <a href="#demo">Demo interactiva</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#acceso">Acceso de prueba</a>
+        <a href="#faq">Preguntas frecuentes</a>
+        <div class="mobile-menu-cta">
+          <a href="../index.html" class="btn btn-outline-light">Iniciar sesión</a>
+          <a href="../index.html" class="btn btn-lime">Solicitar prueba gratis</a>
+          <a href="https://wa.me/522297721891?text=Hola%2C%20quiero%20conocer%20m%C3%A1s%20sobre%20Plaggo%20MIP" target="_blank" rel="noopener noreferrer" class="btn btn-ghost-light">Escribir por WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido-principal">
+    <!-- ==================== HERO ==================== -->
+    <section class="hero" id="inicio">
+      <div class="hero-bg" aria-hidden="true">
+        <div class="hero-grid"></div>
+        <div class="hero-glow hero-glow-a"></div>
+        <div class="hero-glow hero-glow-b"></div>
+      </div>
+
+      <div class="container hero-container">
+        <div class="hero-copy">
+          <div class="eyebrow-pill" data-hero>
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>En pruebas en campo · Solo acceso gratuito disponible</span>
+          </div>
+
+          <h1 class="hero-title" data-hero>
+            El cerebro digital de tu empresa de
+            <span class="text-accent">control de plagas.</span>
+          </h1>
+
+          <p class="hero-subtitle" data-hero>
+            Órdenes de trabajo, reportes en campo con <strong>QR y croquis interactivo</strong>, certificados sanitarios, inventario RSCO y portal de clientes en una sola app que funciona incluso sin señal.
+          </p>
+
+          <div class="hero-cta-group" data-hero>
+            <a href="../index.html" class="btn btn-lime btn-lg magnetic">
+              <span>Acceder a prueba gratis</span>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
+            <a href="https://wa.me/522297721891?text=Hola%2C%20me%20interesa%20probar%20Plaggo%20MIP%20en%20la%20fase%20de%20pruebas%20en%20campo" target="_blank" rel="noopener noreferrer" class="btn btn-glass btn-lg">
+              <svg class="ico ico-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.2h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2Zm5.8 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.37-.14-.2-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.59-.36.79-.36h.57c.18 0 .43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.15.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.7-.17 1.38Z"/></svg>
+              <span>Hablar por WhatsApp</span>
+            </a>
+          </div>
+
+          <div class="hero-meta" data-hero>
+            <span>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Sin cobros ni pagos activos
+            </span>
+            <span>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Listo en 2 minutos
+            </span>
+            <span>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Tu logo y marca propia
+            </span>
+          </div>
+
+          <div class="beta-notice" data-hero role="note">
+            <span class="beta-notice-ico" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            </span>
+            <div class="beta-notice-body">
+              <span class="beta-notice-badge mono"><span class="pulse-dot"></span>AVISO · ETAPA DE PRUEBAS EN CAMPO</span>
+              <p>
+                Mientras validamos Plaggo en operaciones reales, únicamente hay <strong>pruebas gratuitas disponibles</strong>. No realizamos cobros ni contrataciones por ahora.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mockup visual elevado en el Hero -->
+        <div class="hero-stage" data-hero-stage aria-label="Vista previa del panel Plaggo MIP">
+          <div class="app-frame">
+            <div class="app-frame-bar">
+              <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="win-url mono">plaggo.app · Panel de control</div>
+              <span class="badge-live"><span class="live-dot"></span>En línea</span>
+            </div>
+            <div class="app-frame-body">
+              <aside class="mini-rail" aria-hidden="true">
+                <img src="../assets/plaggo-mark.png" alt="" class="mini-rail-logo">
+                <span class="mini-rail-dot active"></span>
+                <span class="mini-rail-dot"></span>
+                <span class="mini-rail-dot"></span>
+                <span class="mini-rail-dot"></span>
+                <span class="mini-rail-dot"></span>
+              </aside>
+              <div class="mini-main">
+                <div class="mini-header">
+                  <div>
+                    <div class="mini-kicker mono">LUNES · AGENDA MIP</div>
+                    <div class="mini-heading">Operación de hoy</div>
+                  </div>
+                  <div class="mini-chip-ok">NOM-256 ✓</div>
+                </div>
+
+                <div class="mini-kpi-row">
+                  <div class="mini-kpi">
+                    <span class="mini-kpi-label">Órdenes hoy</span>
+                    <strong class="mini-kpi-val">18</strong>
+                    <span class="mini-kpi-trend up">+14% vs ayer</span>
+                  </div>
+                  <div class="mini-kpi">
+                    <span class="mini-kpi-label">Cumplimiento</span>
+                    <strong class="mini-kpi-val">98.4%</strong>
+                    <span class="mini-kpi-trend up">12/12 auditadas</span>
+                  </div>
+                  <div class="mini-kpi">
+                    <span class="mini-kpi-label">Certificados QR</span>
+                    <strong class="mini-kpi-val">142</strong>
+                    <span class="mini-kpi-trend">Este mes</span>
+                  </div>
+                </div>
+
+                <div class="mini-chart-card">
+                  <div class="mini-chart-top">
+                    <span>Tendencia de actividad — Estaciones</span>
+                    <span class="mono mini-chart-tag">Nivel óptimo ↓</span>
+                  </div>
+                  <svg class="mini-sparkline" viewBox="0 0 360 88" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#1328c9" stop-opacity="0.16"/>
+                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+                      </linearGradient>
+                      <linearGradient id="sparkStroke" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stop-color="#1328c9"/>
+                        <stop offset="65%" stop-color="#0ea5e9"/>
+                        <stop offset="100%" stop-color="#22c55e"/>
+                      </linearGradient>
+                    </defs>
+                    <path d="M0 18 L52 24 L104 16 L156 38 L208 32 L260 56 L312 62 L360 72 L360 88 L0 88 Z" fill="url(#sparkFill)"/>
+                    <path class="spark-line" d="M0 18 L52 24 L104 16 L156 38 L208 32 L260 56 L312 62 L360 72" fill="none" stroke="url(#sparkStroke)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="360" cy="72" r="4.5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
+                  </svg>
+                </div>
+
+                <div class="mini-list">
+                  <div class="mini-list-item">
+                    <span class="dot-ok"></span>
+                    <span class="mini-list-title">Restaurante La Hacienda</span>
+                    <span class="mini-list-meta mono">QR #0418 · Firmado</span>
+                  </div>
+                  <div class="mini-list-item">
+                    <span class="dot-cobalt"></span>
+                    <span class="mini-list-title">Planta Alimentos del Bajío</span>
+                    <span class="mini-list-meta mono">24 estaciones · En ruta</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjetas satélite flotantes -->
+          <div class="float-card float-card-qr" data-float>
+            <div class="float-ico lime">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 0h3v7h-7v-3"/></svg>
+            </div>
+            <div>
+              <strong>Certificado QR verificado</strong>
+              <span class="mono">CERT-MX-2026-0418 · Vigente</span>
+            </div>
+          </div>
+
+          <div class="float-card float-card-offline" data-float>
+            <div class="float-ico cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+            </div>
+            <div>
+              <strong>Offline-first PWA</strong>
+              <span>Sincronizado al recuperar señal</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Métricas rápidas -->
+      <div class="container hero-stats" data-reveal>
+        <div class="stat-item">
+          <div class="stat-num"><span data-counter="19">19</span></div>
+          <div class="stat-label">Países de LATAM listos</div>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item">
+          <div class="stat-num"><span data-counter="9">9</span>+</div>
+          <div class="stat-label">Normas internacionales</div>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item">
+          <div class="stat-num">Beta</div>
+          <div class="stat-label">Solo pruebas gratis activas</div>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-item">
+          <div class="stat-num"><span data-counter="100">100</span>%</div>
+          <div class="stat-label">Operativo sin internet</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MARQUEE DE NORMAS ==================== -->
+    <div class="marquee-band" aria-label="Autoridades y normas compatibles">
+      <div class="marquee-track">
+        <div class="marquee-group">
+          <span>NOM-256-SSA1-2012</span><i class="m-dot"></i>
+          <span>COFEPRIS</span><i class="m-dot"></i>
+          <span>Distintivo H</span><i class="m-dot"></i>
+          <span>HACCP</span><i class="m-dot"></i>
+          <span>AIB International</span><i class="m-dot"></i>
+          <span>ISO 22000</span><i class="m-dot"></i>
+          <span>BRCGS</span><i class="m-dot"></i>
+          <span>IFS</span><i class="m-dot"></i>
+          <span>Codex Alimentarius</span><i class="m-dot"></i>
+          <span>DIGESA · Perú</span><i class="m-dot"></i>
+          <span>ARCSA · Ecuador</span><i class="m-dot"></i>
+          <span>SEREMI · Chile</span><i class="m-dot"></i>
+          <span>MSPAS · Guatemala</span><i class="m-dot"></i>
+        </div>
+        <div class="marquee-group" aria-hidden="true">
+          <span>NOM-256-SSA1-2012</span><i class="m-dot"></i>
+          <span>COFEPRIS</span><i class="m-dot"></i>
+          <span>Distintivo H</span><i class="m-dot"></i>
+          <span>HACCP</span><i class="m-dot"></i>
+          <span>AIB International</span><i class="m-dot"></i>
+          <span>ISO 22000</span><i class="m-dot"></i>
+          <span>BRCGS</span><i class="m-dot"></i>
+          <span>IFS</span><i class="m-dot"></i>
+          <span>Codex Alimentarius</span><i class="m-dot"></i>
+          <span>DIGESA · Perú</span><i class="m-dot"></i>
+          <span>ARCSA · Ecuador</span><i class="m-dot"></i>
+          <span>SEREMI · Chile</span><i class="m-dot"></i>
+          <span>MSPAS · Guatemala</span><i class="m-dot"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== DEMO INTERACTIVA ==================== -->
+    <section class="section section-light" id="demo">
+      <div class="container">
+        <div class="section-head center" data-reveal>
+          <span class="section-kicker mono">PRUÉBALO AQUÍ MISMO</span>
+          <h2 class="section-title">Mira cómo trabaja un técnico en campo con Plaggo.</h2>
+          <p class="section-desc">
+            No te lo contamos con capturas estáticas: haz clic en las estaciones del croquis, simula el escaneo de un certificado QR o dibuja tu firma digital ahora mismo.
+          </p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="demo-tabs" role="tablist" aria-label="Modos de la demostración interactiva" data-reveal>
+          <button class="demo-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-croquis" data-demo-tab="croquis">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><path d="M9 3v15m6-12v15"/></svg>
+            <span>1. Croquis de estaciones</span>
+          </button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-qr" data-demo-tab="qr">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 0h3v7h-7v-3"/></svg>
+            <span>2. Verificación QR</span>
+          </button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-firma" data-demo-tab="firma">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span>3. Firma y certificado</span>
+          </button>
+        </div>
+
+        <!-- Shell de Demo -->
+        <div class="demo-shell" data-reveal>
+          <!-- PANEL 1: CROQUIS -->
+          <div class="demo-panel is-active" id="panel-croquis" role="tabpanel">
+            <div class="croquis-layout">
+              <div class="croquis-canvas-wrap">
+                <div class="croquis-toolbar">
+                  <div class="croquis-title-group">
+                    <span class="mono croquis-tag">PLANO INTERACTIVO</span>
+                    <strong>Planta Alimentos del Bajío · Área Empaque</strong>
+                  </div>
+                  <div class="croquis-legend">
+                    <span><i class="lg-dot ok"></i>Sin actividad</span>
+                    <span><i class="lg-dot warn"></i>Consumo bajo</span>
+                    <span><i class="lg-dot alert"></i>Revisión</span>
+                  </div>
+                </div>
+
+                <div class="floorplan" id="floorplan" role="group" aria-label="Plano de estaciones de control">
+                  <!-- Arquitectura de planta en SVG de fondo -->
+                  <svg class="floorplan-svg" viewBox="0 0 640 380" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <pattern id="bpGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+                        <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#dbeafe" stroke-width="0.8"/>
+                      </pattern>
+                    </defs>
+                    <rect width="640" height="380" fill="url(#bpGrid)"/>
+                    <!-- Muros exteriores -->
+                    <rect x="24" y="24" width="592" height="332" rx="8" fill="#ffffff" fill-opacity="0.72" stroke="#0a14a8" stroke-width="3"/>
+                    <!-- Divisiones internas -->
+                    <line x1="250" y1="24" x2="250" y2="210" stroke="#334155" stroke-width="2.5"/>
+                    <line x1="250" y1="210" x2="365" y2="210" stroke="#334155" stroke-width="2.5"/>
+                    <line x1="430" y1="24" x2="430" y2="175" stroke="#334155" stroke-width="2.5"/>
+                    <line x1="24" y1="248" x2="205" y2="248" stroke="#334155" stroke-width="2.5"/>
+                    <line x1="430" y1="230" x2="616" y2="230" stroke="#334155" stroke-width="2.5"/>
+                    <!-- Etiquetas de zonas -->
+                    <text x="48" y="54" class="fp-label">RECEPCIÓN Y ANDÉN</text>
+                    <text x="272" y="54" class="fp-label">LÍNEA DE EMPAQUE</text>
+                    <text x="452" y="54" class="fp-label">CUARTO FRÍO</text>
+                    <text x="48" y="278" class="fp-label">OFICINAS</text>
+                    <text x="260" y="330" class="fp-label">PASILLO SANITARIO</text>
+                    <text x="452" y="260" class="fp-label">ALMACÉN MP</text>
+                    <!-- Puerta acceso -->
+                    <path d="M 110 356 L 160 356" stroke="#66df00" stroke-width="5" stroke-linecap="round"/>
+                    <text x="112" y="344" class="fp-sub">ACCESO</text>
+                  </svg>
+
+                  <!-- Estaciones interactivas generadas/gestionadas por JS -->
+                  <button class="station-pin is-selected" type="button" data-station="E-01" style="left:11%; top:31%;"><span class="pin-code">E-01</span></button>
+                  <button class="station-pin" type="button" data-station="E-02" style="left:31%; top:46%;"><span class="pin-code">E-02</span></button>
+                  <button class="station-pin" type="button" data-station="UV-01" style="left:53%; top:30%;"><span class="pin-code">UV-01</span></button>
+                  <button class="station-pin" type="button" data-station="C-01" style="left:79%; top:34%;"><span class="pin-code">C-01</span></button>
+                  <button class="station-pin" type="button" data-station="E-03" style="left:82%; top:76%;"><span class="pin-code">E-03</span></button>
+                  <button class="station-pin" type="button" data-station="T-01" style="left:16%; top:77%;"><span class="pin-code">T-01</span></button>
+                </div>
+
+                <p class="croquis-hint">Toca cualquier estación en el plano para inspeccionarla y cambiar su estatus en tiempo real.</p>
+              </div>
+
+              <div class="croquis-inspector" id="stationInspector" aria-live="polite">
+                <div class="inspector-kpis">
+                  <div class="ins-kpi"><strong id="kpiOk">4</strong><span>Óptimas</span></div>
+                  <div class="ins-kpi warn"><strong id="kpiWarn">1</strong><span>Consumo</span></div>
+                  <div class="ins-kpi alert"><strong id="kpiAlert">1</strong><span>Revisión</span></div>
+                </div>
+
+                <div class="inspector-card">
+                  <div class="inspector-head">
+                    <div>
+                      <span class="mono inspector-code" id="stCode">E-01</span>
+                      <h3 id="stType">Estación cebadera perimetral</h3>
+                    </div>
+                    <span class="st-badge ok" id="stBadge">Sin actividad</span>
+                  </div>
+
+                  <dl class="inspector-meta">
+                    <div><dt>Zona</dt><dd id="stZone">Recepción y andén</dd></div>
+                    <div><dt>Producto / Lote</dt><dd class="mono" id="stProduct">Bromadiolona 0.005% · RSCO-URB-0412</dd></div>
+                    <div><dt>Última revisión</dt><dd id="stDate">Hoy · 09:42 h</dd></div>
+                    <div><dt>Observación técnica</dt><dd id="stNote">Cebos íntegros, estación limpia, código QR legible.</dd></div>
+                  </dl>
+
+                  <div class="inspector-actions">
+                    <span class="ins-action-label">Cambiar estatus (demo):</span>
+                    <div class="status-pills" role="group" aria-label="Cambiar estatus de estación">
+                      <button type="button" class="s-pill" data-set-status="ok">Sin actividad</button>
+                      <button type="button" class="s-pill" data-set-status="warn">Consumo bajo</button>
+                      <button type="button" class="s-pill" data-set-status="alert">Revisión</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL 2: VERIFICACIÓN QR -->
+          <div class="demo-panel" id="panel-qr" role="tabpanel" hidden>
+            <div class="qr-layout">
+              <div class="qr-stage">
+                <div class="qr-card" id="qrCard">
+                  <div class="qr-card-head">
+                    <img src="../assets/plaggo-mark.png" alt="" width="24" height="24">
+                    <span class="mono">VERIFICACIÓN SANITARIA</span>
+                  </div>
+                  <div class="qr-box" aria-label="Código QR de demostración">
+                    <svg id="demoQrSvg" viewBox="0 0 21 21" shape-rendering="crispEdges" role="img" aria-label="Código QR ilustrativo"></svg>
+                    <div class="qr-scan-beam" id="qrScanBeam" aria-hidden="true"></div>
+                  </div>
+                  <div class="qr-folio mono">CERT-MX-2026-0418</div>
+                  <button type="button" class="btn btn-cobalt btn-sm" id="simulateScanBtn">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
+                    <span>Simular escaneo QR</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="qr-result" id="qrResult" aria-live="polite">
+                <div class="qr-status-banner is-verified" id="qrStatusBanner">
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3Zm-1.2 13.8-3.4-3.4 1.4-1.4 2 2 4.6-4.6 1.4 1.4-6 6Z"/></svg>
+                  <div>
+                    <strong id="qrStatusTitle">Certificado auténtico y vigente</strong>
+                    <span id="qrStatusSub">Validado al instante ante cualquier auditor o cliente</span>
+                  </div>
+                </div>
+
+                <div class="qr-details">
+                  <div><span>Cliente</span><strong>Restaurante La Hacienda del Valle S.A. de C.V.</strong></div>
+                  <div><span>Empresa aplicadora</span><strong>Tu Empresa MIP (con tu logotipo)</strong></div>
+                  <div><span>Normativa</span><strong class="mono">NOM-256-SSA1-2012 · COFEPRIS</strong></div>
+                  <div><span>Plagas controladas</span><strong>Cucarachas, Roedores, Hormigas</strong></div>
+                  <div><span>Productos aplicados</span><strong class="mono">Cipermetrina CE · Gel Imidacloprid</strong></div>
+                  <div><span>Próximo servicio</span><strong class="mono">05 / 01 / 2027 · Vigente</strong></div>
+                </div>
+
+                <p class="qr-caption">
+                  Cada reporte y certificado genera un QR único. Así tus clientes y los auditores de COFEPRIS, AIB o HACCP confirman al momento que el documento no fue alterado.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL 3: FIRMA DIGITAL -->
+          <div class="demo-panel" id="panel-firma" role="tabpanel" hidden>
+            <div class="sig-layout">
+              <div class="sig-pad-col">
+                <div class="sig-head">
+                  <div>
+                    <span class="mono croquis-tag">FIRMA EN PANTALLA</span>
+                    <h3>Dibuja tu firma con el dedo o mouse</h3>
+                  </div>
+                  <div class="role-toggle" role="group" aria-label="Tipo de firmante">
+                    <button type="button" class="r-btn is-active" data-signer="Responsable de sitio">Cliente</button>
+                    <button type="button" class="r-btn" data-signer="Técnico MIP certificado">Técnico</button>
+                  </div>
+                </div>
+
+                <div class="sig-canvas-box">
+                  <canvas id="demoSignatureCanvas" width="520" height="200" aria-label="Área para dibujar firma digital"></canvas>
+                  <span class="sig-placeholder" id="sigPlaceholder">Firma aquí para probar →</span>
+                  <div class="sig-baseline" aria-hidden="true"></div>
+                </div>
+
+                <div class="sig-controls">
+                  <button type="button" class="btn btn-outline btn-sm" id="clearSigBtn">Limpiar firma</button>
+                  <button type="button" class="btn btn-lime btn-sm" id="applySigBtn">
+                    <span>Estampar en certificado</span>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="cert-preview-col">
+                <article class="mini-cert" id="miniCert">
+                  <div class="mini-cert-top">
+                    <div class="mini-cert-brand">
+                      <img src="../assets/plaggo-mark.png" alt="" width="26" height="26">
+                      <div>
+                        <strong>CERTIFICADO SANITARIO MIP</strong>
+                        <span class="mono">FOLIO CERT-MX-2026-0418</span>
+                      </div>
+                    </div>
+                    <span class="cert-seal" id="certSeal">BORRADOR</span>
+                  </div>
+
+                  <p class="mini-cert-body">
+                    Se certifica la ejecución del servicio de Manejo Integrado de Plagas conforme a la <strong>NOM-256-SSA1-2012</strong>, utilizando plaguicidas autorizados con registro sanitario vigente y hoja de seguridad (MSDS).
+                  </p>
+
+                  <div class="mini-cert-meta mono">
+                    <span>Vigencia: 30 días</span>
+                    <span>Técnico: Ing. A. Vargas</span>
+                  </div>
+
+                  <div class="mini-cert-sig">
+                    <div class="sig-render-wrap">
+                      <img id="sigRenderedImg" alt="Firma estampada en el certificado" hidden>
+                      <span class="sig-empty-txt" id="sigEmptyTxt">Pendiente de firma</span>
+                    </div>
+                    <div class="sig-caption" id="sigRoleLabel">Responsable de sitio</div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== BENTO DE FUNCIONES ==================== -->
+    <section class="section section-tint" id="funciones">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="section-kicker mono">TODO EN UNA SOLA PLATAFORMA</span>
+          <h2 class="section-title">Deja atrás Excel, WhatsApp y carpetas de papel.</h2>
+          <p class="section-desc">
+            Cada módulo fue diseñado para el flujo real de una empresa de control de plagas: desde que cotizas hasta que el auditor revisa la carpeta sanitaria.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card destacada 1 (span 2) -->
+          <article class="bento-card bento-wide bento-dark" data-bento>
+            <div class="bento-icon lime">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01M8 6h8M8 10h8"/></svg>
+            </div>
+            <div class="bento-wide-inner">
+              <div>
+                <span class="bento-tag mono">CAMPO + OFFLINE</span>
+                <h3>Reporte en campo sin depender de la señal</h3>
+                <p>Tus técnicos abren la orden en su teléfono, llenan actividades, capturan fotos, actualizan el croquis y firman en sótanos, bodegas o zonas rurales. Cuando vuelve el internet, todo se sincroniza solo.</p>
+              </div>
+              <div class="bento-mini-ui" aria-hidden="true">
+                <div class="sync-row"><span class="sync-dot ok"></span><span>Orden #208 · Guardada local</span><span class="mono">OK</span></div>
+                <div class="sync-row"><span class="sync-dot ok"></span><span>Croquis + 14 estaciones</span><span class="mono">OK</span></div>
+                <div class="sync-row"><span class="sync-dot pulse"></span><span>Sincronizando con nube…</span><span class="mono">100%</span></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
+            </div>
+            <h3>Órdenes y agenda inteligente</h3>
+            <p>Programa servicios quincenales, mensuales o correctivos, asigna técnicos por zona y controla estatus en vivo.</p>
+          </article>
+
+          <!-- Card 3 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+            </div>
+            <h3>Inventario y Kardex RSCO</h3>
+            <p>Registra lotes, ingredientes activos, registros sanitarios, entradas/salidas y descuenta insumos por cada servicio.</p>
+          </article>
+
+          <!-- Card 4 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>Carpeta sanitaria en 1 clic</h3>
+            <p>Reúne licencias, hojas de seguridad (MSDS), fichas técnicas, constancias DC-3, croquis y certificados listos para auditoría.</p>
+          </article>
+
+          <!-- Card 5 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon lime-soft">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>Portal de clientes con PIN</h3>
+            <p>Dale a cada cliente un enlace privado donde descarga sus certificados, reportes y croquis sin tener que pedirte PDFs.</p>
+          </article>
+
+          <!-- Card 6 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg>
+            </div>
+            <h3>Cotizaciones con aprobación online</h3>
+            <p>Envía un link profesional para que tu cliente revise, firme y apruebe desde su celular. Convierte a orden en segundos.</p>
+          </article>
+
+          <!-- Card 7 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            </div>
+            <h3>Tendencias y Asistente IA</h3>
+            <p>Analiza incidencias por plaga y estación con gráficas claras, y resuelve dudas técnicas o normativas con el asistente integrado.</p>
+          </article>
+
+          <!-- Card 8 -->
+          <article class="bento-card" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8m8 4H8m5 4H8"/></svg>
+            </div>
+            <h3>Facturación y cobranza</h3>
+            <p>Controla semáforos de pago (por facturar, por vencer, vencido, cobrado), adjunta PDF/XML y envía recordatorios por WhatsApp.</p>
+          </article>
+
+          <!-- Card 9 (wide light) -->
+          <article class="bento-card bento-wide bento-accent" data-bento>
+            <div class="bento-icon cobalt">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18M3.6 9h16.8M3.6 15h16.8"/></svg>
+            </div>
+            <div class="bento-wide-inner">
+              <div>
+                <span class="bento-tag mono">TU MARCA AL FRENTE</span>
+                <h3>Personaliza colores, logotipo y firma sanitaria</h3>
+                <p>Tus PDFs, certificados, cotizaciones y el portal de clientes salen con la identidad visual de tu empresa, tu número de licencia y la firma de tu responsable sanitario.</p>
+              </div>
+              <div class="brand-swatches" aria-hidden="true">
+                <span class="sw" style="--c:#0a14a8">Tu marca</span>
+                <span class="sw" style="--c:#0f766e">Logo PDF</span>
+                <span class="sw" style="--c:#b45309">Licencia</span>
+                <span class="sw dark" style="--c:#66df00">QR único</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CÓMO FUNCIONA ==================== -->
+    <section class="section section-light" id="como-funciona">
+      <div class="container">
+        <div class="section-head center" data-reveal>
+          <span class="section-kicker mono">IMPLEMENTACIÓN SIN DOLOR</span>
+          <h2 class="section-title">De cero a tu primer certificado QR en minutos.</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="steps-line" aria-hidden="true"><div class="steps-line-fill" id="stepsLineFill"></div></div>
+
+          <article class="step-card" data-reveal>
+            <div class="step-num mono">01</div>
+            <h3>Configura tu empresa</h3>
+            <p>Elige tu país de LATAM, sube tu logotipo, registra tu licencia sanitaria y da de alta a tus técnicos con PIN de acceso rápido.</p>
+          </article>
+
+          <article class="step-card" data-reveal>
+            <div class="step-num mono">02</div>
+            <h3>Opera en campo sin papel</h3>
+            <p>Tu equipo atiende las órdenes del día desde su celular, revisa estaciones en el croquis, descuenta producto del inventario y recaba firma.</p>
+          </article>
+
+          <article class="step-card" data-reveal>
+            <div class="step-num mono">03</div>
+            <h3>Entrega valor auditable</h3>
+            <p>Genera certificados verificables con QR y comparte el portal privado con cada cliente para que siempre tenga su carpeta al día.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CUMPLIMIENTO NOM-256 Y LATAM ==================== -->
+    <section class="section section-dark" id="cumplimiento">
+      <div class="dark-bg-grid" aria-hidden="true"></div>
+      <div class="container relative">
+        <div class="compliance-layout">
+          <div class="compliance-copy" data-reveal>
+            <span class="section-kicker lime mono">HECHO PARA LATINOAMÉRICA</span>
+            <h2 class="section-title light">Listo para NOM-256 y la autoridad sanitaria de tu país.</h2>
+            <p class="section-desc light">
+              Elige un país para ver cómo Plaggo adapta automáticamente impuestos, identificación fiscal, leyenda legal del certificado y autoridad sanitaria.
+            </p>
+
+            <div class="country-pills" id="countryPills" role="group" aria-label="Selecciona tu país">
+              <!-- Generado dinámicamente por app.js -->
+            </div>
+
+            <div class="std-badges">
+              <span class="std-label mono">NORMAS INTERNACIONALES INCLUIDAS</span>
+              <div class="std-list">
+                <span>HACCP</span>
+                <span>ISO 22000</span>
+                <span>ISO 9001</span>
+                <span>ISO 14001</span>
+                <span>AIB International</span>
+                <span>BRCGS</span>
+                <span>IFS</span>
+                <span>Codex Alimentarius</span>
+                <span>MSF / OTC OMC</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="compliance-card-wrap" data-reveal>
+            <div class="reg-card" id="regCard" aria-live="polite">
+              <div class="reg-card-top">
+                <div>
+                  <span class="mono reg-region" id="regRegion">Norteamérica y Caribe</span>
+                  <h3 id="regCountry">México</h3>
+                </div>
+                <span class="reg-code mono" id="regCode">MX</span>
+              </div>
+
+              <div class="reg-grid">
+                <div class="reg-field">
+                  <span>Autoridad sanitaria</span>
+                  <strong id="regAuthority">COFEPRIS</strong>
+                </div>
+                <div class="reg-field">
+                  <span>Registro de insumos</span>
+                  <strong class="mono" id="regRegistry">Registro RSCO</strong>
+                </div>
+                <div class="reg-field">
+                  <span>ID fiscal</span>
+                  <strong class="mono" id="regTaxId">RFC</strong>
+                </div>
+                <div class="reg-field">
+                  <span>Moneda e impuesto</span>
+                  <strong class="mono" id="regTax">MXN · IVA 16%</strong>
+                </div>
+              </div>
+
+              <div class="reg-standards" id="regStandards">
+                <span>NOM-256-SSA1-2012</span>
+                <span>Distintivo H</span>
+              </div>
+
+              <div class="reg-legend">
+                <span class="mono">LEYENDA AUTOMÁTICA EN CERTIFICADO</span>
+                <p id="regLegend">Servicio ejecutado conforme a la Norma Oficial Mexicana NOM-256-SSA1-2012 y disposiciones sanitarias vigentes de COFEPRIS.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ACCESO DE PRUEBA EN CAMPO ==================== -->
+    <section class="section section-light" id="acceso">
+      <div class="container">
+        <div class="section-head center" data-reveal>
+          <span class="section-kicker lime mono">FASE DE PRUEBAS EN CAMPO</span>
+          <h2 class="section-title">Por ahora, solo acceso de prueba gratuito.</h2>
+          <p class="section-desc">
+            Estamos validando Plaggo MIP en operaciones reales junto a empresas de control de plagas. Mientras concluimos esta etapa, no hay suscripciones ni cobros activos.
+          </p>
+        </div>
+
+        <div class="beta-grid">
+          <article class="price-card is-featured" data-reveal>
+            <div class="featured-badge mono">DISPONIBLE AHORA</div>
+            <div class="price-head">
+              <h3>Acceso Beta de Prueba</h3>
+              <p>Explora y pon a prueba la plataforma en tus servicios reales sin ningún compromiso.</p>
+            </div>
+            <div class="beta-status-line">
+              <strong class="beta-word">Prueba gratuita</strong>
+              <span class="mono beta-tag">Sin cobros activos</span>
+            </div>
+            <ul class="price-features">
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Acceso a los módulos operativos de la plataforma</li>
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Croquis interactivo, verificación QR y firma digital</li>
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Certificados NOM-256 / 19 países LATAM</li>
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Inventario RSCO, carpeta sanitaria y portal de clientes</li>
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Modo offline (PWA) y Asistente IA integrado</li>
+              <li><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Contacto directo por WhatsApp para soporte y mejoras</li>
+            </ul>
+            <div class="beta-actions">
+              <a href="../index.html" class="btn btn-lime btn-block">Comenzar prueba gratis</a>
+              <a href="https://wa.me/522297721891?text=Hola%2C%20quiero%20participar%20en%20las%20pruebas%20en%20campo%20de%20Plaggo%20MIP" target="_blank" rel="noopener noreferrer" class="btn btn-cobalt btn-block">Hablar por WhatsApp</a>
+            </div>
+          </article>
+
+          <article class="price-card beta-info-card" data-reveal>
+            <div class="price-head">
+              <span class="mono beta-eyebrow">¿QUÉ SIGNIFICA ESTA ETAPA?</span>
+              <h3>Transparencia mientras probamos en campo</h3>
+              <p>Queremos que sepas exactamente cómo funciona Plaggo hoy antes de entrar:</p>
+            </div>
+            <div class="beta-points">
+              <div class="beta-point">
+                <span class="bp-num mono">01</span>
+                <div>
+                  <strong>Solo pruebas gratuitas por ahora</strong>
+                  <p>No estamos ofreciendo modalidades comerciales ni recibiendo pagos mientras dura la validación en campo.</p>
+                </div>
+              </div>
+              <div class="beta-point">
+                <span class="bp-num mono">02</span>
+                <div>
+                  <strong>Mejoras continuas con tu feedback</strong>
+                  <p>Algunas funciones pueden ajustarse o evolucionar rápidamente gracias a las sugerencias reales de operación.</p>
+                </div>
+              </div>
+              <div class="beta-point">
+                <span class="bp-num mono">03</span>
+                <div>
+                  <strong>Sin cargos ni sorpresas</strong>
+                  <p>Nunca se te hará un cobro automático. Cuando exista un lanzamiento comercial, te lo comunicaremos con anticipación.</p>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FAQ ==================== -->
+    <section class="section section-tint" id="faq">
+      <div class="container faq-container">
+        <div class="section-head center" data-reveal>
+          <span class="section-kicker mono">PREGUNTAS FRECUENTES</span>
+          <h2 class="section-title">Resolvemos tus dudas antes de empezar.</h2>
+        </div>
+
+        <div class="faq-list" data-reveal>
+          <div class="faq-item is-open">
+            <button class="faq-q" type="button" aria-expanded="true">
+              <span>¿Funciona sin internet en sótanos, bodegas o zonas rurales?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                Sí. Plaggo MIP es una Progressive Web App (PWA) diseñada con almacenamiento local offline-first. Tus técnicos pueden revisar sus órdenes, llenar reportes, actualizar el croquis y recabar firmas sin señal; en cuanto el celular recupera conexión, todo se sincroniza automáticamente con la nube.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Sirve para cumplir con la NOM-256 y auditorías como AIB, HACCP o Distintivo H?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                Totalmente. Los reportes, certificados y la carpeta sanitaria incluyen datos de la empresa aplicadora, licencia sanitaria, responsable técnico, plagas controladas, productos con registro RSCO/sanitario, croquis de estaciones y verificación QR, alineados a NOM-256-SSA1-2012 y 9 normas internacionales.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Mis clientes tienen que crear una cuenta complicada para ver sus certificados?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                No. Cada cliente recibe un enlace privado a su Portal de Clientes protegido con PIN. Ahí puede descargar sus certificados vigentes, reportes, planos/croquis, hojas de seguridad y aprobar cotizaciones desde su celular o computadora.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Mis reportes y certificados salen con el logotipo de mi empresa?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                Sí. Desde el módulo de Personalización subes tu logotipo, configuras tus colores de marca, tu número de licencia sanitaria y la firma de tu responsable sanitario para que todos tus documentos representen 100% a tu empresa.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Puedo usar Plaggo fuera de México?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                Sí. Plaggo viene preconfigurado para 19 países de Latinoamérica y el Caribe (México, Colombia, Perú, Chile, Argentina, Costa Rica, Guatemala, Panamá, Ecuador, República Dominicana, Uruguay, Paraguay, Bolivia, Honduras, El Salvador, Nicaragua, Venezuela, Puerto Rico y Cuba), adaptando moneda, impuestos, ID fiscal y autoridad sanitaria.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Por qué actualmente solo hay prueba gratuita disponible?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                Plaggo MIP se encuentra en etapa de pruebas en campo para afinar cada detalle con empresas reales. Mientras dura esta fase no hay cobros, suscripciones activas ni cargos automáticos. Antes de cualquier lanzamiento comercial te avisaremos con anticipación.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>¿Necesito instalar algún programa en computadora o teléfono?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-a">
+              <div class="faq-a-inner">
+                No requiere descargas pesadas ni tiendas de aplicaciones. Abre desde cualquier navegador y puedes agregarla a la pantalla de inicio de tu iPhone, Android o PC en un toque para usarla como app nativa.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CTA FINAL ==================== -->
+    <section class="cta-final">
+      <div class="dark-bg-grid" aria-hidden="true"></div>
+      <div class="cta-glow" aria-hidden="true"></div>
+      <div class="container relative cta-final-inner" data-reveal>
+        <span class="section-kicker lime mono">PRUEBAS EN CAMPO</span>
+        <h2>Únete a la prueba gratuita de Plaggo MIP.</h2>
+        <p>Ayúdanos a validar la plataforma en tu operación diaria y genera tus primeros reportes con QR y croquis interactivo sin costo.</p>
+        <div class="cta-final-actions">
+          <a href="../index.html" class="btn btn-lime btn-lg magnetic">
+            <span>Comenzar prueba gratis</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </a>
+          <a href="https://wa.me/522297721891?text=Hola%2C%20quiero%20agendar%20una%20demo%20de%20Plaggo%20MIP" target="_blank" rel="noopener noreferrer" class="btn btn-glass btn-lg">
+            <span>Agendar demo por WhatsApp</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a href="#inicio" class="brand">
+          <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" width="138" height="35" class="footer-logo">
+        </a>
+        <p>El cerebro digital de tu empresa de Manejo Integrado de Plagas. Diseñado para Latinoamérica.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Producto</h4>
+        <a href="#demo">Demo interactiva</a>
+        <a href="#funciones">Funciones</a>
+        <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#acceso">Acceso de prueba</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Acceso</h4>
+        <a href="../index.html">Iniciar sesión</a>
+        <a href="../index.html">Crear cuenta gratis</a>
+        <a href="#faq">Preguntas frecuentes</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contacto</h4>
+        <a href="https://wa.me/522297721891" target="_blank" rel="noopener noreferrer">WhatsApp: +52 229 772 1891</a>
+        <a href="mailto:vegocdp@gmail.com">vegocdp@gmail.com</a>
+        <span class="footer-domain mono">plaggo.app</span>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <span>© 2026 Plaggo MIP. Todos los derechos reservados.</span>
+      <span>Hecho para profesionales del Manejo Integrado de Plagas.</span>
+    </div>
+  </footer>
+
+  <!-- Botón flotante de WhatsApp -->
+  <a href="https://wa.me/522297721891?text=Hola%2C%20tengo%20una%20duda%20sobre%20Plaggo%20MIP" target="_blank" rel="noopener noreferrer" class="wa-fab" aria-label="Escribir por WhatsApp a Plaggo MIP">
+    <span class="wa-tooltip">¿Dudas? Escríbenos</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.2h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2Zm5.8 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.37-.14-.2-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.59-.36.79-.36h.57c.18 0 .43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.15.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.7-.17 1.38Z"/></svg>
+  </a>
+
+  <!-- GSAP + ScrollTrigger (con fallback silencioso si no hay conexión al CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script defer src="./app.js?v=6"></script>
+</body>
+</html>
