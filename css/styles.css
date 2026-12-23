@@ -4989,6 +4989,24 @@ html[data-perf="lite"] .sidebar-clients:hover .sidebar-client-link:not(:hover) {
   filter: none;
 }
 
+/* Planes / Categorías y restricción de borrado para administradores secundarios */
+.plan-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .plan-tier-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.app-shell.no-delete-perm button:has(.trash-lid),
+.app-shell.no-delete-perm a:has(.trash-lid) {
+  display: none !important;
+}
+
 /* Mantiene activas las animaciones solicitadas explícitamente aun con reduced-motion en Windows */
 @media (prefers-reduced-motion: reduce) {
   .ai-welcome-bubble {
