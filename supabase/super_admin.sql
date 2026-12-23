@@ -11,7 +11,7 @@ alter table public.profiles
 -- 2. Columnas de suscripción, precios, cupo y control en tenants
 alter table public.tenants
   add column if not exists subscription_ends_at timestamptz,
-  add column if not exists plan_name text not null default 'Prueba 5 días',
+  add column if not exists plan_name text not null default 'Prueba 15 días',
   add column if not exists monthly_price numeric(12,2) not null default 0,
   add column if not exists currency_code text not null default 'MXN',
   add column if not exists max_admins integer not null default 1,
@@ -27,7 +27,7 @@ alter table public.tenants
 create table if not exists public.platform_settings (
   id integer primary key default 1 check (id = 1),
   allow_public_signups boolean not null default true,
-  default_trial_days integer not null default 5 check (default_trial_days >= 1 and default_trial_days <= 365),
+  default_trial_days integer not null default 15 check (default_trial_days >= 1 and default_trial_days <= 365),
   default_monthly_price numeric(12,2) not null default 499,
   default_currency text not null default 'MXN',
   support_whatsapp text not null default '522297721891',
@@ -263,7 +263,7 @@ declare
   v_existing_tenant uuid;
   v_tenant_id uuid;
   v_allow_signups boolean := true;
-  v_trial_days integer := 5;
+  v_trial_days integer := 15;
   v_default_price numeric(12,2) := 499;
   v_default_currency text := 'MXN';
 begin
@@ -278,7 +278,7 @@ begin
 
   select
     coalesce(allow_public_signups, true),
-    coalesce(default_trial_days, 5),
+    coalesce(default_trial_days, 15),
     coalesce(default_monthly_price, 499),
     coalesce(default_currency, 'MXN')
   into v_allow_signups, v_trial_days, v_default_price, v_default_currency
@@ -801,7 +801,7 @@ begin
   update public.platform_settings
   set
     allow_public_signups = coalesce(p_allow_public_signups, true),
-    default_trial_days = greatest(1, least(365, coalesce(p_default_trial_days, 5))),
+    default_trial_days = greatest(1, least(365, coalesce(p_default_trial_days, 15))),
     default_monthly_price = greatest(0, coalesce(p_default_monthly_price, 499)),
     default_currency = coalesce(nullif(trim(p_default_currency), ''), 'MXN'),
     support_whatsapp = coalesce(trim(p_support_whatsapp), ''),

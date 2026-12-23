@@ -894,3 +894,97 @@ export async function updateTenantClientRequest({ requestId, status, providerNot
   if (error) return { ok: false, error: error.message || 'No se pudo actualizar la solicitud.' };
   return data || { ok: false, error: 'No se pudo actualizar.' };
 }
+
+// --- Gestión de Múltiples Administradores e Invitaciones ---
+export async function fetchCloudTenantAdmins() {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, admins: [], invites: [] };
+  const { data, error } = await sb.rpc('list_tenant_admins');
+  if (error) return { ok: false, error: error.message || '', admins: [], invites: [] };
+  return data || { ok: false, admins: [], invites: [] };
+}
+
+export async function createCloudAdminInvite({ fullName, email, roleTitle = 'Administrador', permissions = null }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('create_admin_invite', {
+    p_full_name: String(fullName || '').trim(),
+    p_email: String(email || '').trim().toLowerCase(),
+    p_role_title: String(roleTitle || 'Administrador').trim(),
+    p_permissions: permissions
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo crear la invitación. Verifica haber ejecutado supabase/multi_admins.sql.' };
+  return data || { ok: false, error: 'Respuesta inválida.' };
+}
+
+export async function revokeCloudAdminInvite(inviteId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('revoke_admin_invite', {
+    p_invite_id: String(inviteId || '')
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo revocar la invitación.' };
+  return data || { ok: false, error: 'No se pudo revocar.' };
+}
+
+export async function updateCloudTenantAdmin({ profileId, roleTitle = null, permissions = null, active = null }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('update_tenant_admin', {
+    p_profile_id: String(profileId || ''),
+    p_role_title: roleTitle,
+    p_permissions: permissions,
+    p_active: typeof active === 'boolean' ? active : null
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo actualizar el administrador.' };
+  return data || { ok: false, error: 'No se pudo actualizar.' };
+}
+
+export async function fetchAdminInvitePublic(token) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_admin_invite_public', {
+    p_token: String(token || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo consultar la invitación.' };
+  return data || { ok: false, error: 'Invitación no encontrada.' };
+}
+
+export async function acceptCloudAdminInvite(token) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('accept_admin_invite', {
+    p_token: String(token || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo aceptar la invitación.' };
+  return data || { ok: false, error: 'No se pudo aceptar la invitación.' };
+}
+
+export async function signUpInvitedAdmin({ email, password, fullName, token, existingAccount = false }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Librería de Supabase aún no cargada.' };
+
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (existingAccount) {
+    const signInRes = await sb.auth.signInWithPassword({ email: cleanEmail, password });
+    if (signInRes.error) return { ok: false, error: signInRes.error.message || 'Credenciales incorrectas.' };
+  } else {
+    const signUpRes = await sb.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: { data: { full_name: String(fullName || '').trim() } }
+    });
+    if (signUpRes.error) return { ok: false, error: signUpRes.error.message || 'No se pudo crear tu cuenta.' };
+    if (!signUpRes.data?.session) {
+      return {
+        ok: true,
+        needsEmailConfirm: true,
+        message: 'Cuenta creada. Confirma tu correo y vuelve a abrir este enlace de invitación para entrar a tu empresa.'
+      };
+    }
+  }
+
+  const acc = await acceptCloudAdminInvite(token);
+  if (!acc?.ok) return { ok: false, error: acc?.error || 'No se pudo vincular tu cuenta a la empresa.' };
+  return { ok: true, tenantId: acc.tenantId };
+}

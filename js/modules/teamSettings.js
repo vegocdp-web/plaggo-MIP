@@ -2,43 +2,53 @@ import { closeModal, openModal, showToast } from '../components/modal.js';
 import { createSignaturePad } from '../components/signaturePad.js';
 import { icon } from '../icons.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from '../regions.js';
-import { store } from '../store.js';
-import { deleteCloudTechnician, upsertCloudTechnician } from '../supabaseClient.js';
+import { ALL_ADMIN_MODULES, ADMIN_PERMISSION_PRESETS, PLAN_TIERS, normalizeAdminPermissions, store } from '../store.js';
+import {
+  createCloudAdminInvite,
+  deleteCloudTechnician,
+  fetchCloudTenantAdmins,
+  revokeCloudAdminInvite,
+  updateCloudTenantAdmin,
+  upsertCloudTechnician
+} from '../supabaseClient.js';
 import { buildWhatsAppUrl, compressLogoFile, escapeHtml } from '../utils.js';
 
 let activeTab = 'technicians';
 
-function openUpgradeSeatModal(quota, onUpgraded) {
+function openUpgradeSeatModal(quota, _onUpgraded, limitKind = 'tech') {
+  const tier = store.getPlanTierInfo();
+  const supportWa = String(store.getPlatformSettings()?.support_whatsapp || '522297721891').replace(/\D/g, '') || '522297721891';
+  const tenantName = store.getActiveTenant()?.company?.name || 'Mi empresa';
+  const waMsg = limitKind === 'admin'
+    ? `Hola, en ${tenantName} alcanzamos el límite de administradores de nuestro plan ${tier.label}. Queremos subir de categoría.`
+    : `Hola, en ${tenantName} alcanzamos el tope de ${quota.totalSeats} técnicos de nuestro plan ${tier.label}. Queremos subir de categoría.`;
+
   openModal({
-    title: 'Límite de Técnicos Activos Alcanzado',
-    size: 'sm',
+    title: limitKind === 'admin' ? 'Límite de Administradores Alcanzado' : 'Tope de Técnicos del Plan Alcanzado',
+    size: 'md',
     bodyHtml: `
-      <div style="text-align:center;margin-bottom:10px;">
-        <span class="badge badge-warn">${icon('lock', 13)} Plan Base: ${quota.includedSeats} técnicos incluidos</span>
+      <div style="text-align:center;margin-bottom:12px;">
+        <span class="badge badge-warn">${icon('lock', 13)} Plan actual: ${escapeHtml(tier.label)} (${tier.unlimitedAdmins ? 'Admins ilimitados' : `${tier.maxAdmins} admins`} · ${tier.maxTechnicians} técnicos)</span>
       </div>
-      <p class="text-sm text-secondary">
-        Tu empresa ya cuenta con <strong>${quota.activeCount} de ${quota.totalSeats}</strong> técnicos activos disponibles.
-        Los técnicos marcados como <em>Inactivos</em> no consumen cupo, pero para habilitar el técnico activo <strong>#${quota.activeCount + 1}</strong> necesitas agregar un asiento adicional.
+      <p class="text-sm text-secondary" style="margin-bottom:12px;">
+        ${limitKind === 'admin'
+          ? `Ya alcanzaste el límite de administradores de tu categoría <strong>${escapeHtml(tier.label)}</strong>. Para agregar más administradores, sube de plan:`
+          : `Tu empresa ya cuenta con <strong>${quota.activeCount} de ${quota.totalSeats}</strong> técnicos activos permitidos en <strong>${escapeHtml(tier.label)}</strong>. Los técnicos <em>Inactivos</em> no consumen cupo.`}
       </p>
-      <div class="upgrade-price-card">
-        <div class="text-xs" style="color:rgba(255,255,255,0.75);">CARGO ADICIONAL POR TÉCNICO EXTRA</div>
-        <div style="font-size:26px;font-weight:700;margin:4px 0;">$${quota.extraSeatPriceUsd} USD <span class="text-sm" style="font-weight:400;opacity:0.8;">/ mes por técnico</span></div>
-        <div class="text-xs" style="color:#a3e635;">Incluye acceso móvil offline, GPS, escáner QR y reportes ilimitados.</div>
+      <div class="plan-tier-grid">
+        ${Object.values(PLAN_TIERS).map((p) => `
+          <div class="card" style="padding:12px;margin-bottom:0;${p.id === tier.id ? 'border-color:var(--primary);background:var(--primary-soft);' : 'background:var(--surface-alt);'}">
+            <div class="fw-700 text-sm">${escapeHtml(p.label)} ${p.id === tier.id ? '<span class="badge badge-primary" style="font-size:10px;">Actual</span>' : ''}</div>
+            <div class="text-xs text-secondary" style="margin-top:6px;">&bull; <strong>${p.unlimitedAdmins ? 'Administradores ilimitados' : `${p.maxAdmins} administradores`}</strong></div>
+            <div class="text-xs text-secondary">&bull; Tope de <strong>${p.maxTechnicians} técnicos</strong></div>
+          </div>
+        `).join('')}
       </div>
-      <p class="text-xs text-muted">Simulación de facturación SaaS para pruebas MVP: al confirmar se habilitará inmediatamente el asiento #${quota.totalSeats + 1}.</p>
     `,
     footerHtml: `
-      <button type="button" class="btn" data-modal-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="confirm-extra-seat-btn">${icon('plus', 15)} Contratar técnico adicional</button>
-    `,
-    onMount(modalEl) {
-      modalEl.querySelector('#confirm-extra-seat-btn')?.addEventListener('click', () => {
-        const nextQuota = store.purchaseExtraTechSeat(1);
-        closeModal();
-        showToast(`Asiento #${nextQuota.totalSeats} habilitado (+$${nextQuota.extraSeatPriceUsd} USD/mes).`, 'ok', 4500);
-        if (onUpgraded) onUpgraded();
-      });
-    }
+      <button type="button" class="btn" data-modal-close>Cerrar</button>
+      <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} Solicitar cambio de plan</a>
+    `
   });
 }
 
@@ -354,58 +364,280 @@ function openNewTechnicianModal(onSaved) {
   });
 }
 
-function openNewAdminModal(onSaved) {
+function buildInviteUrl(token) {
+  const base = `${window.location.origin}${window.location.pathname.replace(/\/index\.html$/i, '/')}`;
+  return `${base.endsWith('/') ? base : `${base}/`}#invite=${encodeURIComponent(token)}`;
+}
+
+function summarizeAdminPerms(rawPerms, isPrimary = false) {
+  if (isPrimary) return 'Titular · Acceso total + gestión de admins';
+  const p = normalizeAdminPermissions(rawPerms);
+  if (p.fullAccess) return 'Acceso total operativo';
+  const mods = p.modules.length;
+  const extras = [];
+  if (!p.actions.deleteRecords) extras.push('sin eliminar');
+  if (!p.actions.manageTechnicians) extras.push('sin editar técnicos');
+  return `${mods} módulo${mods === 1 ? '' : 's'}${extras.length ? ` (${extras.join(', ')})` : ''}`;
+}
+
+function openInviteLinkModal(invite) {
+  const url = buildInviteUrl(invite.token);
+  const companyName = store.getActiveTenant()?.company?.name || 'nuestra empresa';
+  const waText = `Hola ${invite.name}, te invité como ${invite.roleTitle || 'Administrador'} de ${companyName} en Plaggo MIP. Abre este enlace para crear tu contraseña y entrar:\n${url}`;
+
+  openModal({
+    title: 'Invitación de Administrador Lista',
+    size: 'md',
+    bodyHtml: `
+      <div class="alert alert-info" style="margin-bottom:12px;">
+        <span class="text-xs">Comparte este enlace privado con <strong>${escapeHtml(invite.name)}</strong> (${escapeHtml(invite.email)}). Al abrirlo creará su contraseña y entrará con los permisos que elegiste.</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Enlace de invitación</label>
+        <input class="input mono" id="admin-invite-url-inp" readonly value="${escapeHtml(url)}">
+      </div>
+    `,
+    footerHtml: `
+      <button type="button" class="btn" id="copy-admin-invite-btn">${icon('copy', 14)} Copiar Enlace</button>
+      <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener">${icon('message-circle', 14)} Enviar por WhatsApp</a>
+      <button type="button" class="btn btn-primary" data-modal-close>Listo</button>
+    `,
+    onMount(modalEl) {
+      modalEl.querySelector('#copy-admin-invite-btn')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('Enlace de invitación copiado.', 'ok');
+        } catch (_) {
+          modalEl.querySelector('#admin-invite-url-inp')?.select();
+          document.execCommand('copy');
+          showToast('Enlace copiado.', 'ok');
+        }
+      });
+    }
+  });
+}
+
+function openAdminPermissionsModal({ existingAdmin = null, onSaved }) {
+  const isEdit = Boolean(existingAdmin);
   const adminQuota = store.getAdminQuota();
-  if (adminQuota.atLimit) {
-    showToast(`Límite alcanzado: tu plan incluye hasta ${adminQuota.includedSeats} administradores activos.`, 'warn');
+  const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+
+  if (!isEdit && adminQuota.atLimit) {
+    openUpgradeSeatModal(store.getTechQuota(), null, 'admin');
     return;
   }
 
+  const initialPerms = normalizeAdminPermissions(existingAdmin?.permissions || { fullAccess: true });
+
   openModal({
-    title: `Nuevo Administrador (${adminQuota.activeCount + 1} de ${adminQuota.includedSeats})`,
-    size: 'sm',
+    title: isEdit
+      ? `Permisos de ${existingAdmin.name}`
+      : `Invitar Administrador (${adminQuota.unlimited ? `${adminQuota.usedCount + 1} · Ilimitados` : `${adminQuota.usedCount + 1} de ${adminQuota.includedSeats}`})`,
+    size: 'md',
     bodyHtml: `
       <form id="admin-form">
-        <div class="form-group">
-          <label class="form-label">Nombre Completo *</label>
-          <input class="input" name="name" required placeholder="Ej. Ing. Carlos Mendoza">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Nombre Completo *</label>
+            <input class="input" name="name" required ${isEdit ? 'disabled' : ''} value="${escapeHtml(existingAdmin?.name || '')}" placeholder="Ej. Ing. Carlos Mendoza">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Correo Electrónico *</label>
+            <input type="email" class="input" name="email" required ${isEdit ? 'disabled' : ''} value="${escapeHtml(existingAdmin?.email || '')}" placeholder="operaciones@empresa.com">
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Cargo / Etiqueta</label>
+            <input class="input" name="roleTitle" value="${escapeHtml(existingAdmin?.roleTitle || 'Administrador Operativo')}" placeholder="Ej. Gerente de Operaciones, Calidad, Cobranza...">
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Correo Electrónico *</label>
-          <input type="email" class="input" name="email" required placeholder="admin@empresa.com">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Contraseña de acceso *</label>
-          <input type="password" class="input" name="password" required minlength="4" value="admin123">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Cargo</label>
-          <input class="input" name="roleTitle" value="Administrador Operativo">
+
+        <div class="card" style="padding:12px;background:var(--surface-alt);margin-bottom:10px;">
+          <div class="fw-700 text-sm" style="margin-bottom:8px;">Nivel de acceso y permisos</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" class="btn btn-sm ${initialPerms.fullAccess ? 'btn-primary' : ''}" data-perm-preset="full">Acceso total</button>
+            <button type="button" class="btn btn-sm" data-perm-preset="operations">Operaciones y Calidad</button>
+            <button type="button" class="btn btn-sm" data-perm-preset="commercial">Comercial y Cobranza</button>
+          </div>
+
+          <label class="checkbox-chip" style="margin-bottom:10px;width:fit-content;">
+            <input type="checkbox" id="perm-full-access" ${initialPerms.fullAccess ? 'checked' : ''}>
+            <span class="fw-600">Acceso total operativo (todos los módulos y acciones)</span>
+          </label>
+
+          <div id="perm-custom-box" style="${initialPerms.fullAccess ? 'opacity:0.55;pointer-events:none;' : ''}">
+            <div class="text-xs fw-700 text-muted" style="margin-bottom:6px;text-transform:uppercase;">Módulos visibles en su barra lateral</div>
+            <div class="checkbox-grid" style="margin-bottom:12px;">
+              ${ALL_ADMIN_MODULES.map((m) => `
+                <label class="checkbox-chip">
+                  <input type="checkbox" data-perm-mod="${m.id}" ${initialPerms.modules.includes(m.id) ? 'checked' : ''}>
+                  <span>${escapeHtml(m.label)}</span>
+                </label>
+              `).join('')}
+            </div>
+
+            <div class="text-xs fw-700 text-muted" style="margin-bottom:6px;text-transform:uppercase;">Acciones permitidas</div>
+            <div class="checkbox-grid">
+              <label class="checkbox-chip">
+                <input type="checkbox" data-perm-act="manageTechnicians" ${initialPerms.actions.manageTechnicians ? 'checked' : ''}>
+                <span>Gestionar técnicos</span>
+              </label>
+              <label class="checkbox-chip">
+                <input type="checkbox" data-perm-act="deleteRecords" ${initialPerms.actions.deleteRecords ? 'checked' : ''}>
+                <span>Eliminar registros</span>
+              </label>
+              <label class="checkbox-chip">
+                <input type="checkbox" data-perm-act="manageBilling" ${initialPerms.actions.manageBilling ? 'checked' : ''}>
+                <span>Facturación y cobranza</span>
+              </label>
+            </div>
+          </div>
+          <div class="text-xs text-muted" style="margin-top:8px;">
+            Solo el <strong>Administrador Principal</strong> puede dar de alta, editar permisos o dar de baja a otros administradores.
+          </div>
         </div>
       </form>
     `,
     footerHtml: `
       <button type="button" class="btn" data-modal-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="save-admin-btn">Guardar Administrador</button>
+      <button type="button" class="btn btn-primary" id="save-admin-btn">${icon('check', 14)} ${isEdit ? 'Guardar Permisos' : (isCloudAdmin ? 'Generar Invitación' : 'Guardar Administrador')}</button>
     `,
     onMount(modalEl) {
-      modalEl.querySelector('#save-admin-btn')?.addEventListener('click', () => {
+      const fullChk = modalEl.querySelector('#perm-full-access');
+      const customBox = modalEl.querySelector('#perm-custom-box');
+
+      const syncCustomBox = () => {
+        if (!customBox || !fullChk) return;
+        customBox.style.opacity = fullChk.checked ? '0.55' : '1';
+        customBox.style.pointerEvents = fullChk.checked ? 'none' : 'auto';
+      };
+
+      const applyPreset = (presetKey) => {
+        const preset = ADMIN_PERMISSION_PRESETS[presetKey]?.permissions;
+        if (!preset) return;
+        if (fullChk) fullChk.checked = Boolean(preset.fullAccess);
+        modalEl.querySelectorAll('[data-perm-mod]').forEach((cb) => {
+          cb.checked = preset.modules.includes(cb.dataset.permMod);
+        });
+        modalEl.querySelectorAll('[data-perm-act]').forEach((cb) => {
+          cb.checked = preset.actions?.[cb.dataset.permAct] !== false;
+        });
+        syncCustomBox();
+      };
+
+      fullChk?.addEventListener('change', syncCustomBox);
+      modalEl.querySelectorAll('[data-perm-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.permPreset));
+      });
+
+      const readPermissions = () => {
+        if (fullChk?.checked) {
+          return normalizeAdminPermissions({ fullAccess: true });
+        }
+        const modules = Array.from(modalEl.querySelectorAll('[data-perm-mod]'))
+          .filter((cb) => cb.checked)
+          .map((cb) => cb.dataset.permMod);
+        const actions = {};
+        modalEl.querySelectorAll('[data-perm-act]').forEach((cb) => {
+          actions[cb.dataset.permAct] = Boolean(cb.checked);
+        });
+        return normalizeAdminPermissions({
+          fullAccess: false,
+          modules: modules.length ? modules : ['dashboard'],
+          actions
+        });
+      };
+
+      modalEl.querySelector('#save-admin-btn')?.addEventListener('click', async (e) => {
         const form = modalEl.querySelector('#admin-form');
         if (!form.reportValidity()) return;
         const fd = new FormData(form);
+        const roleTitle = String(fd.get('roleTitle') || 'Administrador Operativo').trim();
+        const permissions = readPermissions();
+        const btn = e.currentTarget;
+
+        if (isCloudAdmin) {
+          btn.disabled = true;
+          btn.textContent = isEdit ? 'Guardando...' : 'Creando invitación...';
+          if (isEdit) {
+            const up = await updateCloudTenantAdmin({
+              profileId: existingAdmin.id,
+              roleTitle,
+              permissions
+            });
+            if (!up.ok) {
+              btn.disabled = false;
+              btn.innerHTML = `${icon('check', 14)} Guardar Permisos`;
+              showToast(up.error || 'No se pudieron actualizar los permisos.', 'danger');
+              return;
+            }
+            const refreshed = await fetchCloudTenantAdmins();
+            if (refreshed?.ok) {
+              const t = store.getActiveTenant();
+              t.administrators = refreshed.admins.map((a) => ({ ...a, permissions: normalizeAdminPermissions(a.permissions) }));
+              t.adminInvites = refreshed.invites || [];
+              store.persist();
+            }
+            closeModal();
+            showToast(`Permisos de ${existingAdmin.name} actualizados.`, 'ok');
+            onSaved();
+            return;
+          }
+
+          const invRes = await createCloudAdminInvite({
+            fullName: String(fd.get('name')).trim(),
+            email: String(fd.get('email')).trim(),
+            roleTitle,
+            permissions
+          });
+          if (!invRes.ok) {
+            btn.disabled = false;
+            btn.innerHTML = `${icon('check', 14)} Generar Invitación`;
+            if (invRes.reason === 'ADMIN_LIMIT_REACHED') {
+              closeModal();
+              openUpgradeSeatModal(store.getTechQuota(), null, 'admin');
+              return;
+            }
+            showToast(invRes.error || 'No se pudo generar la invitación.', 'danger');
+            return;
+          }
+          const refreshed = await fetchCloudTenantAdmins();
+          if (refreshed?.ok) {
+            const t = store.getActiveTenant();
+            t.administrators = refreshed.admins.map((a) => ({ ...a, permissions: normalizeAdminPermissions(a.permissions) }));
+            t.adminInvites = refreshed.invites || [];
+            store.persist();
+          }
+          closeModal();
+          onSaved();
+          openInviteLinkModal(invRes.invite);
+          return;
+        }
+
+        // Modo demo local
+        if (isEdit) {
+          Object.assign(existingAdmin, { roleTitle, permissions });
+          store.persist();
+          closeModal();
+          showToast(`Permisos de ${existingAdmin.name} actualizados.`, 'ok');
+          onSaved();
+          return;
+        }
         const res = store.saveAdministrator({
           name: String(fd.get('name')).trim(),
           email: String(fd.get('email')).trim(),
-          password: String(fd.get('password')),
-          roleTitle: String(fd.get('roleTitle')).trim(),
+          password: 'admin123',
+          roleTitle,
+          permissions,
+          isPrimary: false,
           status: 'Activo'
         });
         if (!res.ok) {
-          showToast('Se alcanzó el límite de 2 administradores activos.', 'warn');
+          closeModal();
+          openUpgradeSeatModal(store.getTechQuota(), null, 'admin');
           return;
         }
         closeModal();
-        showToast('Administrador registrado.', 'ok');
+        showToast('Administrador registrado en modo local.', 'ok');
         onSaved();
       });
     }
@@ -418,16 +650,20 @@ export function renderTeamSettings(container, { navigate }) {
   const region = store.getRegion();
   const quota = store.getTechQuota();
   const adminQuota = store.getAdminQuota();
+  const planTier = store.getPlanTierInfo();
+  const isPrimaryAdmin = store.isPrimaryAdmin();
+  const canManageTechs = store.canPerformAction('manageTechnicians');
+  const pendingInvites = (tenant.adminInvites || []).filter((i) => i.status === 'pending');
   const pct = Math.min(100, Math.round((quota.activeCount / Math.max(1, quota.totalSeats)) * 100));
 
   container.innerHTML = `
     <div class="page-header">
       <div>
-        <h2>Empresa, País LATAM y Técnicos</h2>
-        <p class="text-muted text-sm">Configuración multiempresa, motor regional de 19 países y control de cupo de técnicos.</p>
+        <h2>Empresa, País LATAM y Equipo</h2>
+        <p class="text-muted text-sm">Plan activo: <strong>${escapeHtml(planTier.label)}</strong> · ${adminQuota.unlimited ? 'Administradores ilimitados' : `Hasta ${adminQuota.includedSeats} administradores`} · Tope de ${quota.totalSeats} técnicos.</p>
       </div>
       <div class="page-header-actions">
-        <button type="button" class="btn btn-primary" id="add-tech-btn">${icon('user-plus', 15)} Nuevo Técnico</button>
+        ${canManageTechs ? `<button type="button" class="btn btn-primary" id="add-tech-btn">${icon('user-plus', 15)} Nuevo Técnico</button>` : ''}
       </div>
     </div>
 
@@ -448,15 +684,15 @@ export function renderTeamSettings(container, { navigate }) {
         <div class="quota-box" style="margin-bottom:16px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div>
-              <div class="fw-700">Técnicos activos: ${quota.activeCount} de ${quota.includedSeats} incluidos${quota.extraSeats > 0 ? ` (+${quota.extraSeats} extra contratados)` : ''} &bull; Administradores: ${adminQuota.activeCount} de ${adminQuota.includedSeats}</div>
+              <div class="fw-700">Plan ${escapeHtml(planTier.label)} &bull; Técnicos activos: ${quota.activeCount} de ${quota.totalSeats} &bull; Administradores: ${adminQuota.activeCount} de ${adminQuota.unlimited ? 'Ilimitados' : adminQuota.includedSeats}</div>
               <div class="text-xs text-secondary">
-                Incluye ${adminQuota.includedSeats} Administrador${adminQuota.includedSeats === 1 ? '' : 'es'} + ${quota.includedSeats} técnico${quota.includedSeats === 1 ? '' : 's'} activo${quota.includedSeats === 1 ? '' : 's'} (${adminQuota.includedSeats + quota.includedSeats} usuarios en total). Los usuarios inactivos no consumen cupo.
+                Tope máximo de ${quota.totalSeats} técnico${quota.totalSeats === 1 ? '' : 's'} activo${quota.totalSeats === 1 ? '' : 's'} y ${adminQuota.unlimited ? 'administradores ilimitados' : `${adminQuota.includedSeats} administradores`}. Los usuarios inactivos no consumen cupo.
               </div>
             </div>
             <div>
               ${quota.atLimit
-                ? `<button type="button" class="btn btn-sm btn-primary" id="upgrade-seat-direct-btn">${icon('plus', 14)} Ampliar cupo (+$${quota.extraSeatPriceUsd} USD/mes)</button>`
-                : `<span class="badge badge-ok">${quota.totalSeats - quota.activeCount} asiento(s) disponible(s)</span>`}
+                ? `<button type="button" class="btn btn-sm btn-primary" id="upgrade-seat-direct-btn">${icon('crown', 14)} Subir de categoría</button>`
+                : `<span class="badge badge-ok">${quota.totalSeats - quota.activeCount} lugar(es) disponible(s)</span>`}
             </div>
           </div>
           <div class="quota-bar">
@@ -508,27 +744,68 @@ export function renderTeamSettings(container, { navigate }) {
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">Administradores (${adminQuota.activeCount} de ${adminQuota.includedSeats} incluidos)</h3>
-            <p class="text-xs text-muted">Cada empresa puede operar con hasta 2 administradores activos simultáneos.</p>
+            <h3 class="card-title">Administradores (${adminQuota.activeCount} de ${adminQuota.unlimited ? 'Ilimitados' : adminQuota.includedSeats})</h3>
+            <p class="text-xs text-muted">
+              ${isPrimaryAdmin
+                ? 'Como Administrador Principal puedes invitar nuevos administradores y elegir qué módulos y acciones puede usar cada uno.'
+                : 'Solo el Administrador Principal de la empresa puede dar de alta, editar permisos o dar de baja administradores.'}
+            </p>
           </div>
-          <button type="button" class="btn btn-sm btn-primary" id="add-admin-btn">${icon('user-plus', 14)} Nuevo Administrador</button>
+          ${isPrimaryAdmin ? `<button type="button" class="btn btn-sm btn-primary" id="add-admin-btn">${icon('user-plus', 14)} Invitar Administrador</button>` : '<span class="badge">Solo lectura</span>'}
         </div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Nombre</th><th>Correo</th><th>Cargo</th><th>Estatus</th><th>Acción</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Correo</th><th>Cargo</th><th>Permisos</th><th>Estatus</th><th>Acción</th></tr></thead>
             <tbody>
               ${(tenant.administrators || []).map((a) => `
                 <tr>
-                  <td class="fw-600">${escapeHtml(a.name)}</td>
+                  <td>
+                    <div class="fw-600">${escapeHtml(a.name)}</div>
+                    ${a.isPrimary ? '<span class="badge badge-primary" style="font-size:10px;margin-top:2px;">Principal</span>' : ''}
+                  </td>
                   <td class="text-xs">${escapeHtml(a.email || '—')}</td>
                   <td>${escapeHtml(a.roleTitle || 'Administrador')}</td>
+                  <td class="text-xs text-secondary">${escapeHtml(summarizeAdminPerms(a.permissions, a.isPrimary))}</td>
                   <td><span class="badge ${a.status === 'Activo' ? 'badge-ok' : ''}">${escapeHtml(a.status)}</span></td>
-                  <td><button type="button" class="btn btn-sm" data-toggle-admin="${a.id}">${a.status === 'Activo' ? 'Inactivar' : 'Reactivar'}</button></td>
+                  <td>
+                    ${isPrimaryAdmin && !a.isPrimary ? `
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-edit-admin="${a.id}">${icon('sliders', 13)} Permisos</button>
+                        <button type="button" class="btn btn-sm" data-toggle-admin="${a.id}">${a.status === 'Activo' ? 'Suspender' : 'Reactivar'}</button>
+                      </div>
+                    ` : '<span class="text-xs text-muted">Titular</span>'}
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         </div>
+
+        ${isPrimaryAdmin && pendingInvites.length > 0 ? `
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="text-xs fw-700 text-muted" style="margin-bottom:8px;text-transform:uppercase;">Invitaciones pendientes (${pendingInvites.length})</div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Invitado</th><th>Correo</th><th>Permisos</th><th>Acción</th></tr></thead>
+                <tbody>
+                  ${pendingInvites.map((inv) => `
+                    <tr>
+                      <td class="fw-600">${escapeHtml(inv.name)} <div class="text-xs text-muted">${escapeHtml(inv.roleTitle || 'Administrador')}</div></td>
+                      <td class="text-xs">${escapeHtml(inv.email)}</td>
+                      <td class="text-xs text-secondary">${escapeHtml(summarizeAdminPerms(inv.permissions, false))}</td>
+                      <td>
+                        <div class="table-actions">
+                          <button type="button" class="btn btn-sm btn-primary" data-show-invite="${inv.id}">${icon('link', 13)} Ver enlace</button>
+                          <button type="button" class="btn btn-sm btn-danger" data-revoke-invite="${inv.id}" title="Revocar invitación">${icon('trash', 13)}</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ''}
       </div>
     ` : ''}
 
@@ -744,14 +1021,76 @@ export function renderTeamSettings(container, { navigate }) {
   });
 
   container.querySelector('#add-admin-btn')?.addEventListener('click', () => {
-    openNewAdminModal(() => renderTeamSettings(container, { navigate }));
+    openAdminPermissionsModal({ onSaved: () => renderTeamSettings(container, { navigate }) });
+  });
+
+  container.querySelectorAll('[data-edit-admin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const adm = (tenant.administrators || []).find((a) => a.id === btn.dataset.editAdmin);
+      if (adm) openAdminPermissionsModal({ existingAdmin: adm, onSaved: () => renderTeamSettings(container, { navigate }) });
+    });
+  });
+
+  container.querySelectorAll('[data-show-invite]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inv = pendingInvites.find((i) => i.id === btn.dataset.showInvite);
+      if (inv) openInviteLinkModal(inv);
+    });
+  });
+
+  container.querySelectorAll('[data-revoke-invite]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('¿Revocar esta invitación pendiente?')) return;
+      const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+      if (isCloudAdmin) {
+        const res = await revokeCloudAdminInvite(btn.dataset.revokeInvite);
+        if (!res.ok) {
+          showToast(res.error || 'No se pudo revocar la invitación.', 'danger');
+          return;
+        }
+        const refreshed = await fetchCloudTenantAdmins();
+        if (refreshed?.ok) {
+          tenant.administrators = refreshed.admins.map((a) => ({ ...a, permissions: normalizeAdminPermissions(a.permissions) }));
+          tenant.adminInvites = refreshed.invites || [];
+          store.persist();
+        }
+      }
+      showToast('Invitación revocada.', 'info');
+      renderTeamSettings(container, { navigate });
+    });
   });
 
   container.querySelectorAll('[data-toggle-admin]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+      const adm = (tenant.administrators || []).find((a) => a.id === btn.dataset.toggleAdmin);
+      if (!adm || adm.isPrimary) return;
+      const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+      const nextActive = adm.status !== 'Activo';
+      if (isCloudAdmin) {
+        btn.disabled = true;
+        const up = await updateCloudTenantAdmin({ profileId: adm.id, active: nextActive });
+        if (!up.ok) {
+          btn.disabled = false;
+          if (up.reason === 'ADMIN_LIMIT_REACHED') {
+            openUpgradeSeatModal(quota, null, 'admin');
+            return;
+          }
+          showToast(up.error || 'No se pudo actualizar el estatus.', 'danger');
+          return;
+        }
+        const refreshed = await fetchCloudTenantAdmins();
+        if (refreshed?.ok) {
+          tenant.administrators = refreshed.admins.map((a) => ({ ...a, permissions: normalizeAdminPermissions(a.permissions) }));
+          tenant.adminInvites = refreshed.invites || [];
+          store.persist();
+        }
+        showToast(`Administrador ${nextActive ? 'reactivado' : 'suspendido'}.`, 'ok');
+        renderTeamSettings(container, { navigate });
+        return;
+      }
       const res = store.toggleAdministratorStatus(btn.dataset.toggleAdmin);
       if (!res.ok && res.reason === 'ADMIN_LIMIT_REACHED') {
-        showToast('Límite de 2 administradores activos alcanzado.', 'warn');
+        openUpgradeSeatModal(quota, null, 'admin');
         return;
       }
       showToast(`Administrador marcado como ${res.status}.`, 'ok');

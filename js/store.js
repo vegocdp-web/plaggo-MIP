@@ -5,6 +5,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   deleteCloudRecord,
   fetchCloudTechnicians,
+  fetchCloudTenantAdmins,
   fetchPublicPlatformSettings,
   fetchTenantClientRequests,
   getCloudSessionContext,
@@ -16,6 +17,91 @@ import {
   upsertCloudRecord
 } from './supabaseClient.js';
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
+
+export const PLAN_TIERS = {
+  micro:   { id: 'micro',   label: 'Micro Empresa',   maxAdmins: 2,   maxTechnicians: 5,  unlimitedAdmins: false },
+  mediana: { id: 'mediana', label: 'Empresa Mediana', maxAdmins: 4,   maxTechnicians: 6,  unlimitedAdmins: false },
+  grande:  { id: 'grande',  label: 'Empresa Grande',  maxAdmins: 999, maxTechnicians: 12, unlimitedAdmins: true }
+};
+
+export const ALL_ADMIN_MODULES = [
+  { id: 'dashboard',     label: 'Resumen y Agenda' },
+  { id: 'clients',       label: 'Clientes' },
+  { id: 'quotes',        label: 'Cotizaciones' },
+  { id: 'workOrders',    label: 'Órdenes de Trabajo' },
+  { id: 'fieldReport',   label: 'Reporte en Campo' },
+  { id: 'certificates',  label: 'Certificados' },
+  { id: 'trends',        label: 'Tendencias' },
+  { id: 'inventory',     label: 'Inventario' },
+  { id: 'billing',       label: 'Facturación' },
+  { id: 'auditFolder',   label: 'Carpeta Sanitaria' },
+  { id: 'teamSettings',  label: 'Empresa y Técnicos' },
+  { id: 'customization', label: 'Personalización' }
+];
+
+export const DEFAULT_ADMIN_PERMISSIONS = {
+  fullAccess: true,
+  modules: ALL_ADMIN_MODULES.map((m) => m.id),
+  actions: {
+    manageTechnicians: true,
+    deleteRecords: true,
+    manageBilling: true
+  }
+};
+
+export const ADMIN_PERMISSION_PRESETS = {
+  full: {
+    label: 'Acceso total operativo',
+    permissions: DEFAULT_ADMIN_PERMISSIONS
+  },
+  operations: {
+    label: 'Operaciones y Calidad',
+    permissions: {
+      fullAccess: false,
+      modules: ['dashboard', 'clients', 'workOrders', 'fieldReport', 'certificates', 'trends', 'inventory', 'auditFolder', 'teamSettings'],
+      actions: { manageTechnicians: true, deleteRecords: false, manageBilling: false }
+    }
+  },
+  commercial: {
+    label: 'Comercial y Cobranza',
+    permissions: {
+      fullAccess: false,
+      modules: ['dashboard', 'clients', 'quotes', 'billing'],
+      actions: { manageTechnicians: false, deleteRecords: false, manageBilling: true }
+    }
+  }
+};
+
+export function resolvePlanTier({ planTier = '', planName = '', maxAdmins = 2, maxTechnicians = 5 } = {}) {
+  const tierKey = String(planTier || '').toLowerCase();
+  if (PLAN_TIERS[tierKey]) return PLAN_TIERS[tierKey];
+  const name = String(planName || '').toLowerCase();
+  if (Number(maxAdmins) >= 999 || Number(maxTechnicians) >= 12 || name.includes('grande')) return PLAN_TIERS.grande;
+  if (Number(maxAdmins) >= 4 || Number(maxTechnicians) >= 6 || name.includes('mediana')) return PLAN_TIERS.mediana;
+  return PLAN_TIERS.micro;
+}
+
+export function normalizeAdminPermissions(raw) {
+  if (!raw || typeof raw !== 'object' || raw.fullAccess === true) {
+    return {
+      fullAccess: true,
+      modules: ALL_ADMIN_MODULES.map((m) => m.id),
+      actions: { manageTechnicians: true, deleteRecords: true, manageBilling: true }
+    };
+  }
+  const modules = Array.isArray(raw.modules) && raw.modules.length > 0
+    ? raw.modules.filter((m) => ALL_ADMIN_MODULES.some((x) => x.id === m))
+    : ['dashboard'];
+  return {
+    fullAccess: false,
+    modules,
+    actions: {
+      manageTechnicians: raw.actions?.manageTechnicians !== false,
+      deleteRecords: raw.actions?.deleteRecords !== false,
+      manageBilling: raw.actions?.manageBilling !== false
+    }
+  };
+}
 
 const STORAGE_KEY = 'plaggo_mip_saas_v1';
 
@@ -357,6 +443,7 @@ class PlaggoStore {
       const records = await loadCloudTenantRecords(ctx.tenantRow.id);
       const techRes = await fetchCloudTechnicians();
       const reqRes = ctx.profile.role === 'technician' ? { ok: false, requests: [] } : await fetchTenantClientRequests();
+      const admRes = ctx.profile.role === 'technician' ? { ok: false, admins: [], invites: [] } : await fetchCloudTenantAdmins();
       const cfg = getCountryConfig(ctx.tenantRow.region_code || 'MX');
       const existingIdx = this.state.tenants.findIndex((t) => t.id === ctx.tenantRow.id);
       const baseCompany = {
@@ -372,27 +459,45 @@ class PlaggoStore {
         logoDataUrl: '',
         ...(ctx.tenantRow.company_config || {})
       };
+      const resolvedTier = resolvePlanTier({
+        planTier: admRes?.planTier || ctx.tenantRow.plan_tier,
+        planName: ctx.tenantRow.plan_name,
+        maxAdmins: admRes?.maxAdmins ?? ctx.tenantRow.max_admins,
+        maxTechnicians: admRes?.maxTechnicians ?? ctx.tenantRow.max_technicians
+      });
+      const resolvedMaxAdmins = Number(admRes?.maxAdmins ?? ctx.tenantRow.max_admins ?? resolvedTier.maxAdmins);
+      const resolvedMaxTechs = Number(admRes?.maxTechnicians ?? ctx.tenantRow.max_technicians ?? resolvedTier.maxTechnicians);
+      const fallbackAdmins = [{
+        id: ctx.profile.id,
+        name: ctx.profile.full_name,
+        email: ctx.profile.email || '',
+        roleTitle: ctx.profile.is_super_admin ? 'Súper Admin' : (ctx.profile.role_title || 'Administrador Principal'),
+        isPrimary: ctx.profile.is_primary_admin !== false,
+        status: ctx.profile.active === false ? 'Inactivo' : 'Activo',
+        permissions: normalizeAdminPermissions(ctx.profile.admin_permissions)
+      }];
       const cloudTenant = {
         ...(existingIdx >= 0 ? this.state.tenants[existingIdx] : {}),
         id: ctx.tenantRow.id,
         isCloud: true,
         planStatus: ctx.tenantRow.plan_status || 'active',
-        planName: ctx.tenantRow.plan_name || '',
+        planTier: resolvedTier.id,
+        planName: ctx.tenantRow.plan_name || resolvedTier.label,
         trialEndsAt: ctx.tenantRow.trial_ends_at || null,
         subscriptionEndsAt: ctx.tenantRow.subscription_ends_at || null,
         monthlyPrice: Number(ctx.tenantRow.monthly_price || 0),
         currencyCode: ctx.tenantRow.currency_code || cfg.currencyCode || 'MXN',
-        maxAdmins: Number(ctx.tenantRow.max_admins || 1),
-        maxTechnicians: Number(ctx.tenantRow.max_technicians || 7),
+        maxAdmins: resolvedMaxAdmins,
+        maxTechnicians: resolvedMaxTechs,
         suspendedReason: ctx.tenantRow.suspended_reason || '',
         company: baseCompany,
-        administrators: [{
-          id: ctx.profile.id,
-          name: ctx.profile.full_name,
-          email: ctx.profile.email || '',
-          roleTitle: ctx.profile.is_super_admin ? 'Súper Admin' : 'Administrador',
-          status: ctx.profile.active === false ? 'Inactivo' : 'Activo'
-        }],
+        administrators: (admRes?.ok && Array.isArray(admRes.admins) && admRes.admins.length > 0)
+          ? admRes.admins.map((a) => ({
+            ...a,
+            permissions: normalizeAdminPermissions(a.permissions)
+          }))
+          : fallbackAdmins,
+        adminInvites: (admRes?.ok && Array.isArray(admRes.invites)) ? admRes.invites : [],
         technicians: (techRes?.ok && Array.isArray(techRes.technicians) && techRes.technicians.length > 0)
           ? techRes.technicians
           : (existingIdx >= 0 ? (this.state.tenants[existingIdx].technicians || []) : [{
@@ -428,17 +533,33 @@ class PlaggoStore {
       }
       this.state.activeTenantId = cloudTenant.id;
       this.state.role = ctx.profile.role === 'technician' ? 'technician' : 'admin';
+      const isPrimaryProfile = Boolean(
+        ctx.profile.is_super_admin ||
+        admRes?.isPrimaryAdmin === true ||
+        ctx.profile.is_primary_admin === true ||
+        (ctx.profile.is_primary_admin === undefined && this.state.role === 'admin')
+      );
+      const resolvedPerms = isPrimaryProfile
+        ? normalizeAdminPermissions({ fullAccess: true })
+        : normalizeAdminPermissions(ctx.profile.admin_permissions);
       this.state.session = {
         tenantId: cloudTenant.id,
         userId: ctx.profile.id,
         role: this.state.role,
         name: ctx.profile.full_name,
         email: ctx.profile.email || '',
-        subtitle: ctx.profile.is_super_admin ? 'Súper Admin' : (this.state.role === 'admin' ? 'Administrador (Nube)' : 'Técnico (Nube)'),
+        subtitle: ctx.profile.is_super_admin
+          ? 'Súper Admin'
+          : (this.state.role === 'admin'
+            ? (isPrimaryProfile ? 'Admin Principal' : (ctx.profile.role_title || 'Administrador'))
+            : 'Técnico (Nube)'),
         isCloud: true,
         isSuperAdmin: Boolean(ctx.profile.is_super_admin),
+        isPrimaryAdmin: isPrimaryProfile,
+        permissions: resolvedPerms,
         profileActive: ctx.profile.active !== false,
         planStatus: cloudTenant.planStatus,
+        planTier: cloudTenant.planTier,
         planName: cloudTenant.planName,
         trialEndsAt: cloudTenant.trialEndsAt,
         subscriptionEndsAt: cloudTenant.subscriptionEndsAt,
@@ -973,16 +1094,69 @@ class PlaggoStore {
     this.persist();
   }
 
-  // --- Cupo y Gestión de Administradores (1 incluido) y Técnicos (7 incluidos = 8 usuarios) ---
+  // --- Planes, Permisos y Cupo (Micro: 2/5, Mediana: 4/6, Grande: Ilimitados/12) ---
+  getPlanTierInfo() {
+    const tenant = this.getActiveTenant();
+    return resolvePlanTier({
+      planTier: tenant?.planTier,
+      planName: tenant?.planName,
+      maxAdmins: tenant?.maxAdmins,
+      maxTechnicians: tenant?.maxTechnicians
+    });
+  }
+
+  isPrimaryAdmin() {
+    const sess = this.state.session;
+    if (!sess) return false;
+    if (sess.isSuperAdmin) return true;
+    if (this.state.role !== 'admin') return false;
+    return sess.isPrimaryAdmin !== false;
+  }
+
+  getAdminPermissions() {
+    const sess = this.state.session;
+    if (!sess || this.isPrimaryAdmin()) {
+      return normalizeAdminPermissions({ fullAccess: true });
+    }
+    return normalizeAdminPermissions(sess.permissions);
+  }
+
+  canAccessRoute(routeId) {
+    if (routeId === 'superAdmin') return this.isSuperAdmin();
+    if (this.state.role === 'technician') {
+      return ['workOrders', 'fieldReport', 'inventory'].includes(routeId);
+    }
+    if (this.isPrimaryAdmin()) return true;
+    const perms = this.getAdminPermissions();
+    if (perms.fullAccess) return true;
+    return perms.modules.includes(routeId);
+  }
+
+  canPerformAction(actionKey) {
+    if (this.isPrimaryAdmin()) return true;
+    if (this.state.role !== 'admin') return false;
+    const perms = this.getAdminPermissions();
+    if (perms.fullAccess) return true;
+    return perms.actions?.[actionKey] !== false;
+  }
+
   getAdminQuota() {
     const tenant = this.getActiveTenant();
+    const tier = this.getPlanTierInfo();
     const admins = tenant.administrators || [];
+    const invites = (tenant.adminInvites || []).filter((i) => i.status === 'pending');
     const activeCount = admins.filter((a) => a.status === 'Activo').length;
-    const includedSeats = Number(tenant.maxAdmins || tenant.license?.baseAdminSeats || 1);
+    const pendingInvitesCount = invites.length;
+    const includedSeats = Number(tenant.maxAdmins || tier.maxAdmins || 2);
+    const unlimited = tier.unlimitedAdmins || includedSeats >= 999;
     return {
       activeCount,
+      pendingInvitesCount,
+      usedCount: activeCount + pendingInvitesCount,
       includedSeats,
-      atLimit: activeCount >= includedSeats
+      unlimited,
+      planTier: tier,
+      atLimit: !unlimited && (activeCount + pendingInvitesCount) >= includedSeats
     };
   }
 
@@ -1028,17 +1202,16 @@ class PlaggoStore {
 
   getTechQuota() {
     const tenant = this.getActiveTenant();
+    const tier = this.getPlanTierInfo();
     const activeCount = tenant.technicians.filter((t) => t.status === 'Activo').length;
-    const includedSeats = Number(tenant.maxTechnicians || tenant.license?.baseTechSeats || 7);
-    const extraSeats = Number(tenant.license?.extraTechSeats || 0);
-    const totalSeats = includedSeats + extraSeats;
-    const extraSeatPriceUsd = Number(tenant.license?.extraSeatPriceUsd || 19);
+    const includedSeats = Number(tenant.maxTechnicians || tier.maxTechnicians || 5);
+    const totalSeats = includedSeats;
     return {
       activeCount,
       includedSeats,
-      extraSeats,
+      extraSeats: 0,
       totalSeats,
-      extraSeatPriceUsd,
+      planTier: tier,
       atLimit: activeCount >= totalSeats
     };
   }

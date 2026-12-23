@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { to, subject, text, replyTo, fromName, attachment } = await req.json();
+    const { to, subject, text, html, replyTo, fromName, attachment } = await req.json();
     if (!to || !subject || !text) {
       return new Response(
         JSON.stringify({ error: 'Faltan campos obligatorios (to, subject, text)' }),
@@ -35,6 +35,10 @@ Deno.serve(async (req) => {
       subject: String(subject).trim(),
       text: String(text),
     };
+
+    if (html && String(html).trim()) {
+      payload.html = String(html);
+    }
 
     if (replyTo && String(replyTo).includes('@')) {
       payload.reply_to = String(replyTo).trim();

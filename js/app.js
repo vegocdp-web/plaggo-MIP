@@ -37,6 +37,7 @@ import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
 import { store } from './store.js';
 import {
   createOrGetQuoteLink,
+  fetchAdminInvitePublic,
   fetchClientPortalByToken,
   fetchMyPaymentProofs,
   fetchPublicQuoteByToken,
@@ -45,6 +46,7 @@ import {
   signInCloud,
   signInTechnicianCloud,
   signUpCloud,
+  signUpInvitedAdmin,
   submitPaymentProof,
   upsertCloudClientPortal
 } from './supabaseClient.js';
@@ -187,11 +189,20 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
   });
 }
 
+function getFirstAllowedAdminRoute() {
+  const found = ADMIN_NAV.find((item) => store.canAccessRoute(item.id));
+  return found ? found.id : 'dashboard';
+}
+
 function navigate(route, params = {}) {
   const state = store.getState();
   let target = route;
-  if (target === 'superAdmin' && !store.isSuperAdmin()) target = 'dashboard';
-  activeRoute = state.role === 'technician' && !TECH_ALLOWED_ROUTES.includes(target) ? 'workOrders' : target;
+  if (target === 'superAdmin' && !store.isSuperAdmin()) target = getFirstAllowedAdminRoute();
+  if (state.role === 'technician') {
+    activeRoute = TECH_ALLOWED_ROUTES.includes(target) ? target : 'workOrders';
+  } else {
+    activeRoute = store.canAccessRoute(target) ? target : getFirstAllowedAdminRoute();
+  }
   routeParams = params || {};
   mobileSidebarOpen = false;
   notifOpen = false;
@@ -261,6 +272,144 @@ function renderActiveModule(container) {
 let loginTab = 'cloud';
 let bypassConocenosRedirect = false;
 let pendingSpinModuleEnter = false;
+let inviteHashAttempted = '';
+
+async function openAdminInviteAcceptanceView(root, token) {
+  root.innerHTML = `
+    <div class="login-shell">
+      <div class="login-card view-enter" style="text-align:center;">
+        <div class="login-brand-row" style="margin-bottom:12px;">
+          <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="login-brand-mark">
+          <span class="login-brand-name">Plaggo MIP</span>
+        </div>
+        <p class="text-sm text-muted">Verificando tu invitación...</p>
+      </div>
+    </div>
+  `;
+
+  const info = await fetchAdminInvitePublic(token);
+  if (!info?.ok || info.status !== 'pending') {
+    const errMsg = info?.status === 'accepted'
+      ? 'Esta invitación ya fue utilizada. Inicia sesión con tu correo y contraseña.'
+      : (info?.error || 'Invitación inválida o revocada.');
+    root.innerHTML = `
+      <div class="login-shell">
+        <div class="login-card view-enter" style="text-align:center;">
+          <div class="login-brand-row" style="margin-bottom:12px;">
+            <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="login-brand-mark">
+            <span class="login-brand-name">Plaggo MIP</span>
+          </div>
+          <div class="login-banner login-banner-error">${escapeHtml(errMsg)}</div>
+          <a href="./index.html#login" class="login-submit" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">Ir a iniciar sesión</a>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  let existingMode = false;
+  let invErr = '';
+  let invInfo = '';
+
+  const renderInviteForm = () => {
+    root.innerHTML = `
+      <div class="login-shell">
+        <div class="login-card view-enter">
+          <header class="login-head">
+            <div class="login-brand-row">
+              <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="login-brand-mark">
+              <span class="login-brand-name">Plaggo MIP</span>
+            </div>
+            <p class="login-subtitle">Invitación a <strong>${escapeHtml(info.companyName)}</strong></p>
+          </header>
+
+          <div class="login-banner login-banner-ok">
+            Te invitaron como <strong>${escapeHtml(info.roleTitle || 'Administrador')}</strong>. ${existingMode ? 'Inicia sesión con tu contraseña actual para unirte.' : 'Crea tu contraseña para activar tu acceso.'}
+          </div>
+
+          ${invErr ? `<div class="login-banner login-banner-error">${escapeHtml(invErr)}</div>` : ''}
+          ${invInfo ? `<div class="login-banner login-banner-ok">${escapeHtml(invInfo)}</div>` : ''}
+
+          <form id="accept-admin-invite-form" class="login-form">
+            <div class="login-field">
+              <label class="login-label">Nombre</label>
+              <input class="login-input" name="fullName" value="${escapeHtml(info.fullName || '')}" required>
+            </div>
+            <div class="login-field">
+              <label class="login-label">Correo</label>
+              <input type="email" class="login-input" name="email" value="${escapeHtml(info.email || '')}" readonly>
+            </div>
+            <div class="login-field">
+              <label class="login-label">${existingMode ? 'Tu contraseña actual' : 'Crea una contraseña (mín. 6 caracteres)'}</label>
+              <input type="password" class="login-input" name="password" required minlength="6" placeholder="••••••••">
+            </div>
+            <button type="submit" class="login-submit" id="accept-invite-submit">${existingMode ? 'Entrar y Aceptar Invitación' : 'Crear Contraseña y Entrar'}</button>
+          </form>
+
+          <div class="login-switch-row">
+            <button type="button" class="login-text-link" id="toggle-invite-mode">
+              ${existingMode ? 'Soy usuario nuevo, crear contraseña' : 'Ya tengo cuenta en Plaggo MIP con este correo'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    enhanceLoginInputs(root);
+
+    root.querySelector('#toggle-invite-mode')?.addEventListener('click', () => {
+      existingMode = !existingMode;
+      invErr = '';
+      invInfo = '';
+      renderInviteForm();
+    });
+
+    root.querySelector('#accept-admin-invite-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const btn = root.querySelector('#accept-invite-submit');
+      const passInput = form.querySelector('input[name="password"]');
+      const fd = new FormData(form);
+      if (btn) { btn.disabled = true; btn.textContent = 'Activando acceso...'; }
+      const verifier = startLoginVerifier(passInput);
+      const res = await signUpInvitedAdmin({
+        email: info.email,
+        password: String(fd.get('password') || ''),
+        fullName: String(fd.get('fullName') || info.fullName || ''),
+        token,
+        existingAccount: existingMode
+      });
+      if (!res?.ok) {
+        await verifier.resolve(false);
+        invErr = res?.error || 'No se pudo aceptar la invitación.';
+        renderInviteForm();
+        return;
+      }
+      if (res.needsEmailConfirm) {
+        await verifier.resolve(true);
+        invErr = '';
+        invInfo = res.message;
+        renderInviteForm();
+        return;
+      }
+      const hyd = await store.hydrateFromCloud();
+      if (!hyd?.ok) {
+        await verifier.resolve(false);
+        invErr = hyd?.error || 'Invitación aceptada, pero no se pudo cargar la empresa.';
+        renderInviteForm();
+        return;
+      }
+      await verifier.resolve(true);
+      inviteHashAttempted = '';
+      window.history.replaceState(null, '', window.location.pathname);
+      activeRoute = getFirstAllowedAdminRoute();
+      showToast(`Bienvenido a ${info.companyName}, ${store.getState().session?.name || ''}`, 'ok');
+      renderApp();
+    });
+  };
+
+  renderInviteForm();
+}
 let loginError = '';
 let loginInfo = '';
 
@@ -863,6 +1012,18 @@ function renderApp() {
     if (token) return;
   }
 
+  if (window.location.hash.startsWith('#invite=')) {
+    const invToken = decodeURIComponent(window.location.hash.slice(8).trim());
+    if (invToken && inviteHashAttempted !== invToken) {
+      inviteHashAttempted = invToken;
+      const aiHost = document.getElementById('ai-assistant-root');
+      if (aiHost) aiHost.innerHTML = '';
+      openAdminInviteAcceptanceView(root, invToken);
+      return;
+    }
+    if (invToken) return;
+  }
+
   if (!state.session) {
     const rawHash = (window.location.hash || '').trim().toLowerCase();
     const isAuthRoute = rawHash === '#login' || rawHash === '#acceso' || rawHash === '#registro';
@@ -1021,6 +1182,10 @@ function renderApp() {
 
   const isTech = state.role === 'technician';
   const isSuperAdmin = store.isSuperAdmin();
+  const canDelete = store.canPerformAction('deleteRecords');
+  if (!isTech && !store.canAccessRoute(activeRoute)) {
+    activeRoute = getFirstAllowedAdminRoute();
+  }
   const offline = store.isOffline();
   const pendingSync = tenant.syncQueue.length;
   const sections = ['Operación', 'Campo', 'Control'];
@@ -1028,17 +1193,17 @@ function renderApp() {
   const showAnnouncement = Boolean(activeAnnouncement && activeAnnouncement !== dismissedAnnouncementText);
 
   root.innerHTML = `
-    <div class="app-shell ${isTech ? 'tech-mode' : ''} ${!isTech && desktopSidebarCollapsed ? 'sidebar-collapsed' : ''}">
+    <div class="app-shell ${isTech ? 'tech-mode' : ''} ${!isTech && desktopSidebarCollapsed ? 'sidebar-collapsed' : ''} ${!canDelete ? 'no-delete-perm' : ''}">
       ${!isTech ? `
         <aside class="icon-rail" aria-label="Accesos rápidos">
           <div class="rail-group">
-            <button type="button" class="brand-logo-btn" data-route="dashboard" title="Plaggo MIP">
+            <button type="button" class="brand-logo-btn" data-route="${getFirstAllowedAdminRoute()}" title="Plaggo MIP">
               <img src="./assets/plaggo-mark.png" alt="Plaggo MIP">
             </button>
-            <button type="button" class="rail-btn ${activeRoute === 'dashboard' ? 'active' : ''}" data-route="dashboard" title="Resumen">${icon('layout-dashboard', 18)}</button>
-            <button type="button" class="rail-btn ${activeRoute === 'clients' ? 'active' : ''}" data-route="clients" title="Clientes">${icon('users', 18)}</button>
-            <button type="button" class="rail-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport" title="Reporte en Campo">${icon('smartphone', 18)}</button>
-            <button type="button" class="rail-btn ${activeRoute === 'teamSettings' ? 'active' : ''}" data-route="teamSettings" title="Empresa, País y Técnicos">${icon('settings', 18)}</button>
+            ${store.canAccessRoute('dashboard') ? `<button type="button" class="rail-btn ${activeRoute === 'dashboard' ? 'active' : ''}" data-route="dashboard" title="Resumen">${icon('layout-dashboard', 18)}</button>` : ''}
+            ${store.canAccessRoute('clients') ? `<button type="button" class="rail-btn ${activeRoute === 'clients' ? 'active' : ''}" data-route="clients" title="Clientes">${icon('users', 18)}</button>` : ''}
+            ${store.canAccessRoute('fieldReport') ? `<button type="button" class="rail-btn ${activeRoute === 'fieldReport' ? 'active' : ''}" data-route="fieldReport" title="Reporte en Campo">${icon('smartphone', 18)}</button>` : ''}
+            ${store.canAccessRoute('teamSettings') ? `<button type="button" class="rail-btn ${activeRoute === 'teamSettings' ? 'active' : ''}" data-route="teamSettings" title="Empresa, País y Equipo">${icon('settings', 18)}</button>` : ''}
             ${isSuperAdmin ? `<button type="button" class="rail-btn ${activeRoute === 'superAdmin' ? 'active' : ''}" data-route="superAdmin" title="Control Maestro · Súper Admin" style="color:var(--primary-text, var(--primary));">${icon('crown', 18)}</button>` : ''}
           </div>
           <div class="rail-group">
@@ -1049,7 +1214,7 @@ function renderApp() {
         <div class="sidebar-backdrop ${mobileSidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
         <aside class="sidebar ${mobileSidebarOpen ? 'open' : ''}">
           <div class="sidebar-brand">
-            <div class="brand-mark" data-route="dashboard" style="cursor:pointer;" title="Ir a Resumen">
+            <div class="brand-mark" data-route="${getFirstAllowedAdminRoute()}" style="cursor:pointer;" title="Inicio">
               <img src="./assets/plaggo-mark.png" alt="Logo Plaggo MIP" class="brand-logo-mark">
               <div style="min-width:0;">
                 <div class="brand-wordmark">Plaggo MIP</div>
@@ -1059,12 +1224,14 @@ function renderApp() {
             <button class="btn btn-sm mobile-menu-btn" id="close-sidebar-btn" aria-label="Cerrar menú">${icon('x', 16)}</button>
           </div>
 
-          <div class="sidebar-cta">
-            <button type="button" class="sidebar-quick-btn" id="sidebar-new-wo-btn">
-              <span style="display:inline-flex;align-items:center;gap:6px;">${icon('plus', 15)} Nueva Orden</span>
-              <span class="sidebar-quick-kbd">OT</span>
-            </button>
-          </div>
+          ${store.canAccessRoute('workOrders') ? `
+            <div class="sidebar-cta">
+              <button type="button" class="sidebar-quick-btn" id="sidebar-new-wo-btn">
+                <span style="display:inline-flex;align-items:center;gap:6px;">${icon('plus', 15)} Nueva Orden</span>
+                <span class="sidebar-quick-kbd">OT</span>
+              </button>
+            </div>
+          ` : ''}
 
           <nav class="sidebar-nav" aria-label="Módulos principales">
             ${isSuperAdmin ? `
@@ -1075,27 +1242,33 @@ function renderApp() {
                 <span class="nav-count" style="background:var(--primary);color:#fff;">PRO</span>
               </button>
             ` : ''}
-            ${sections.map((sec) => `
-              <div class="nav-section-label">${sec}</div>
-              ${ADMIN_NAV.filter((item) => item.section === sec).map((item) => `
-                <button type="button" class="nav-item ${activeRoute === item.id ? 'active' : ''}" data-route="${item.id}">
-                  ${icon(item.icon, 16)}
-                  <span>${escapeHtml(item.label)}</span>
-                  ${renderNavCounts(item.id, tenant)}
-                </button>
-              `).join('')}
-            `).join('')}
+            ${sections.map((sec) => {
+              const secItems = ADMIN_NAV.filter((item) => item.section === sec && store.canAccessRoute(item.id));
+              if (secItems.length === 0) return '';
+              return `
+                <div class="nav-section-label">${sec}</div>
+                ${secItems.map((item) => `
+                  <button type="button" class="nav-item ${activeRoute === item.id ? 'active' : ''}" data-route="${item.id}">
+                    ${icon(item.icon, 16)}
+                    <span>${escapeHtml(item.label)}</span>
+                    ${renderNavCounts(item.id, tenant)}
+                  </button>
+                `).join('')}
+              `;
+            }).join('')}
           </nav>
 
-          <div class="sidebar-clients">
-            <div class="nav-section-label" style="padding:2px 4px 6px;">Clientes</div>
-            ${tenant.clients.slice(0, 4).map((c, idx) => `
-              <button type="button" class="sidebar-client-link" data-jump-client="${c.id}" title="${escapeHtml(c.businessName)}">
-                <span class="client-dot" style="background:${CLIENT_DOT_COLORS[idx % CLIENT_DOT_COLORS.length]};"></span>
-                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.businessName)}</span>
-              </button>
-            `).join('')}
-          </div>
+          ${store.canAccessRoute('clients') ? `
+            <div class="sidebar-clients">
+              <div class="nav-section-label" style="padding:2px 4px 6px;">Clientes</div>
+              ${tenant.clients.slice(0, 4).map((c, idx) => `
+                <button type="button" class="sidebar-client-link" data-jump-client="${c.id}" title="${escapeHtml(c.businessName)}">
+                  <span class="client-dot" style="background:${CLIENT_DOT_COLORS[idx % CLIENT_DOT_COLORS.length]};"></span>
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.businessName)}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
         </aside>
       ` : ''}
 

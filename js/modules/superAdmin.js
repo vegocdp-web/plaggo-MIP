@@ -110,8 +110,8 @@ function buildLocalPreviewData() {
       subscription_ends_at: idx === 0 ? null : new Date(now + 18 * 86400000).toISOString(),
       monthly_price: idx === 0 ? 0 : 499,
       currency_code: 'MXN',
-      max_admins: 1,
-      max_technicians: 7,
+      max_admins: 2,
+      max_technicians: 5,
       admin_notes: idx === 0 ? 'Cuenta principal de prueba local' : 'Prospecto demo',
       suspended_reason: '',
       last_payment_at: null,
@@ -440,13 +440,22 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
               ${CURRENCIES.map((c) => `<option value="${c}" ${c === (t.currency_code || 'MXN') ? 'selected' : ''}>${c}</option>`).join('')}
             </select>
           </div>
+          <div class="form-group full">
+            <label class="form-label">Categoría / Plan rápido (rellena cupos automáticamente)</label>
+            <select class="select" id="sa-plan-tier-preset">
+              <option value="custom" ${Number(t.max_admins || 2) !== 2 && Number(t.max_admins || 2) !== 4 && Number(t.max_admins || 2) < 999 ? 'selected' : ''}>Personalizado</option>
+              <option value="micro" ${Number(t.max_admins || 2) === 2 && Number(t.max_technicians || 5) === 5 ? 'selected' : ''}>Micro Empresa — 2 administradores · 5 técnicos</option>
+              <option value="mediana" ${Number(t.max_admins || 2) === 4 && Number(t.max_technicians || 5) === 6 ? 'selected' : ''}>Empresa Mediana — 4 administradores · 6 técnicos</option>
+              <option value="grande" ${Number(t.max_admins || 2) >= 999 || Number(t.max_technicians || 5) >= 12 ? 'selected' : ''}>Empresa Grande — Administradores ilimitados · 12 técnicos</option>
+            </select>
+          </div>
           <div class="form-group">
-            <label class="form-label">Cupo máx. administradores</label>
-            <input type="number" min="1" max="50" class="input" name="maxAdmins" value="${Number(t.max_admins || 1)}">
+            <label class="form-label">Cupo máx. administradores (999 = Ilimitados)</label>
+            <input type="number" min="1" max="999" class="input" name="maxAdmins" id="sa-edit-max-admins" value="${Number(t.max_admins || 2)}">
           </div>
           <div class="form-group">
             <label class="form-label">Cupo máx. técnicos</label>
-            <input type="number" min="1" max="500" class="input" name="maxTechnicians" value="${Number(t.max_technicians || 7)}">
+            <input type="number" min="1" max="500" class="input" name="maxTechnicians" id="sa-edit-max-techs" value="${Number(t.max_technicians || 5)}">
           </div>
           <div class="form-group full">
             <label class="form-label">País</label>
@@ -470,8 +479,28 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
     onMount(modalEl) {
       const lifeChk = modalEl.querySelector('#sa-edit-lifetime');
       const subInp = modalEl.querySelector('#sa-edit-sub-date');
+      const presetSel = modalEl.querySelector('#sa-plan-tier-preset');
+      const planNameInp = modalEl.querySelector('input[name="planName"]');
+      const maxAdminsInp = modalEl.querySelector('#sa-edit-max-admins');
+      const maxTechsInp = modalEl.querySelector('#sa-edit-max-techs');
       lifeChk?.addEventListener('change', () => {
         if (subInp) subInp.disabled = lifeChk.checked;
+      });
+      presetSel?.addEventListener('change', () => {
+        const v = presetSel.value;
+        if (v === 'micro') {
+          if (maxAdminsInp) maxAdminsInp.value = '2';
+          if (maxTechsInp) maxTechsInp.value = '5';
+          if (planNameInp) planNameInp.value = 'Micro Empresa';
+        } else if (v === 'mediana') {
+          if (maxAdminsInp) maxAdminsInp.value = '4';
+          if (maxTechsInp) maxTechsInp.value = '6';
+          if (planNameInp) planNameInp.value = 'Empresa Mediana';
+        } else if (v === 'grande') {
+          if (maxAdminsInp) maxAdminsInp.value = '999';
+          if (maxTechsInp) maxTechsInp.value = '12';
+          if (planNameInp) planNameInp.value = 'Empresa Grande';
+        }
       });
 
       modalEl.querySelector('#sa-save-tenant-btn')?.addEventListener('click', async (e) => {
@@ -498,8 +527,8 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
           clearSubscriptionEnd: clearSub,
           monthlyPrice: Number(fd.get('monthlyPrice') || 0),
           currencyCode: String(fd.get('currencyCode') || 'MXN'),
-          maxAdmins: Number(fd.get('maxAdmins') || 1),
-          maxTechnicians: Number(fd.get('maxTechnicians') || 7),
+          maxAdmins: Number(fd.get('maxAdmins') || 2),
+          maxTechnicians: Number(fd.get('maxTechnicians') || 5),
           adminNotes: String(fd.get('adminNotes') || ''),
           suspendedReason: String(fd.get('suspendedReason') || '')
         });
@@ -551,7 +580,7 @@ function openInspectTenantModal(t, payments, myUserId, onDone) {
           <div>
             <span class="badge ${status.badge}">${escapeHtml(status.label)}</span>
             <span class="badge" style="margin-left:6px;">${escapeHtml(t.plan_name || 'Plan')}</span>
-            <span class="badge" style="margin-left:6px;">Cupo: ${Number(t.max_admins || 1)} admin + ${Number(t.max_technicians || 7)} técnicos (${Number(t.max_admins || 1) + Number(t.max_technicians || 7)} usuarios)</span>
+            <span class="badge" style="margin-left:6px;">Cupo: ${Number(t.max_admins || 2) >= 999 ? 'Admins ilimitados' : `${Number(t.max_admins || 2)} admins`} + ${Number(t.max_technicians || 5)} técnicos</span>
           </div>
           <div class="text-xs text-muted">
             Alta: ${escapeHtml(formatDate(t.created_at))}

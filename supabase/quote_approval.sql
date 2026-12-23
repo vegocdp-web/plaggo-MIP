@@ -61,7 +61,7 @@ begin
 
   if not found then
     insert into public.quote_approvals (tenant_id, quote_id, token, status)
-    values (v_tenant_id, trim(p_quote_id), encode(gen_random_bytes(16), 'hex'), 'pending')
+    values (v_tenant_id, trim(p_quote_id), replace(gen_random_uuid()::text, '-', ''), 'pending')
     returning * into v_row;
   end if;
 

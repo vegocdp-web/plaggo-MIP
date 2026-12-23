@@ -53,7 +53,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_tenant public.tenants%rowtype;
@@ -126,7 +126,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -146,7 +146,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select coalesce(
     (
@@ -185,7 +185,7 @@ create or replace function public.upsert_tenant_technician(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_tenant_id uuid := public.current_tenant_id();
@@ -327,7 +327,7 @@ create or replace function public.delete_tenant_technician(p_id text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if auth.uid() is null or public.current_tenant_id() is null then
@@ -347,7 +347,7 @@ create or replace function public.technician_cloud_login(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_raw text := trim(coalesce(p_identifier, ''));
@@ -415,7 +415,7 @@ create or replace function public.technician_cloud_refresh(p_session_token text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_tech public.tenant_technicians%rowtype;
@@ -452,7 +452,7 @@ create or replace function public.technician_cloud_sync(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_tech public.tenant_technicians%rowtype;
