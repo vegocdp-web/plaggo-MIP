@@ -4932,6 +4932,63 @@ html[data-theme="dark"] .ai-welcome-bubble {
   box-shadow: 0 22px 48px -14px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(147, 197, 253, 0.25);
 }
 
+/* ============================================================================
+   Modo Ligero Automático para equipos modestos (<= 2 GB RAM, <= 2 núcleos o Save-Data)
+   Reduce blur GPU y simplifica giros 3D conservando intacto el diseño de Plaggo
+   ============================================================================ */
+html[data-perf="lite"] .sidebar,
+html[data-perf="lite"] .sidebar-backdrop,
+html[data-perf="lite"] .sidebar-backdrop.open,
+html[data-perf="lite"] .modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-perf="lite"] .sidebar {
+  background: var(--surface);
+}
+
+html[data-perf="lite"] .sidebar-backdrop.open {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+html[data-perf="lite"] .modal-backdrop {
+  background: rgba(10, 20, 88, 0.48);
+  perspective: none;
+}
+
+html[data-perf="lite"] .modal {
+  animation: modalPop 180ms ease both;
+  will-change: auto;
+}
+
+html[data-perf="lite"] .modal.closing {
+  animation: modalOut 130ms ease forwards;
+}
+
+html[data-perf="lite"] .spin-view-enter {
+  animation: viewEnter 180ms ease both;
+  will-change: auto;
+}
+
+html[data-perf="lite"] .spin-view-enter::before {
+  display: none !important;
+}
+
+html[data-perf="lite"] .sidebar .nav-item,
+html[data-perf="lite"] .icon-rail .rail-btn,
+html[data-perf="lite"] .sidebar .sidebar-client-link,
+html[data-perf="lite"] .login-rise-char,
+html[data-perf="lite"] .trash-ghost-item {
+  will-change: auto;
+}
+
+html[data-perf="lite"] .sidebar-nav:hover .nav-item:not(:hover),
+html[data-perf="lite"] .rail-group:hover .rail-btn:not(:hover),
+html[data-perf="lite"] .sidebar-clients:hover .sidebar-client-link:not(:hover) {
+  filter: none;
+}
+
 /* Mantiene activas las animaciones solicitadas explícitamente aun con reduced-motion en Windows */
 @media (prefers-reduced-motion: reduce) {
   .ai-welcome-bubble {

@@ -1507,6 +1507,19 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+function detectDevicePerformanceMode() {
+  try {
+    const mem = Number(navigator.deviceMemory || 0);
+    const cores = Number(navigator.hardwareConcurrency || 0);
+    const saveData = Boolean(navigator.connection && navigator.connection.saveData);
+    const isModest = (mem > 0 && mem <= 2) || (cores > 0 && cores <= 2) || saveData;
+    document.documentElement.dataset.perf = isModest ? 'lite' : 'full';
+  } catch (_) {
+    document.documentElement.dataset.perf = 'full';
+  }
+}
+
+detectDevicePerformanceMode();
 initTrashSuction();
 
 window.addEventListener('online', () => {

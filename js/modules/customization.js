@@ -129,6 +129,10 @@ function spawnThemeWaveFallback(targetMode, originEl = null) {
 
 export function runThemeTransition(applyFn, { originEl = null, targetMode = null } = {}) {
   const root = document.documentElement;
+  if (root.dataset.perf === 'lite') {
+    applyFn();
+    return;
+  }
   const rect = originEl?.getBoundingClientRect?.();
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
   const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;

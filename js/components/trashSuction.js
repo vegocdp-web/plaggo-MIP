@@ -153,8 +153,9 @@ function runGenieSuction(snapshot) {
   const binOnRight = mouthX >= cx;
   const relMouthY = Math.max(12, Math.min(88, ((mouthY - targetRect.top) / Math.max(1, targetRect.height)) * 100));
 
-  const suctionStart = 95;
-  const suctionDur = isSelfBtn ? 320 : 440;
+  const isLite = document.documentElement.dataset.perf === 'lite';
+  const suctionStart = isLite ? 60 : 95;
+  const suctionDur = isLite ? 240 : (isSelfBtn ? 320 : 440);
   const t0 = performance.now();
 
   function step(now) {
@@ -194,7 +195,7 @@ function runGenieSuction(snapshot) {
     ghost.style.transformOrigin = `${binOnRight ? '96%' : '4%'} ${relMouthY.toFixed(1)}%`;
     ghost.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) skewY(${tilt.toFixed(2)}deg)`;
     ghost.style.opacity = fade.toFixed(3);
-    if (p > 0.55) {
+    if (!isLite && p > 0.55) {
       ghost.style.filter = `blur(${((p - 0.55) * 3.5).toFixed(2)}px)`;
     }
 
