@@ -2271,18 +2271,20 @@ table.table {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(28, 18, 36, 0.55);
-  backdrop-filter: blur(2px);
+  background: rgba(10, 20, 88, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 60;
-  animation: backdropIn 180ms ease;
+  perspective: 1200px;
+  animation: backdropIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .modal-backdrop.closing {
-  animation: backdropOut 150ms ease forwards;
+  animation: backdropOut 190ms ease forwards;
 }
 
 .modal {
@@ -2296,11 +2298,13 @@ table.table {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: modalPop 240ms var(--ease-spring);
+  transform-origin: center center;
+  will-change: transform, opacity, box-shadow;
+  animation: modalSpinEmerge 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .modal.closing {
-  animation: modalOut 150ms ease forwards;
+  animation: modalSpinExit 190ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .modal.modal-lg { max-width: 880px; }
@@ -4454,8 +4458,103 @@ html[data-theme="dark"] .sidebar-brand .brand-wordmark {
 .sidebar.sidebar-just-opened .nav-item:nth-of-type(n+10) { animation-delay: 215ms; }
 .sidebar.sidebar-just-opened .sidebar-client-link { animation-delay: 230ms; }
 
+/* Animación unificada: emergencia desde el centro con giro ágil + halo azul Plaggo */
+@keyframes modalSpinEmerge {
+  0% {
+    opacity: 0;
+    transform: scale(0.54) rotateY(-22deg) rotateZ(-7deg);
+    box-shadow: 0 0 0 0 rgba(10, 20, 168, 0.45), 0 18px 40px -12px rgba(10, 20, 168, 0.35);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.02) rotateY(2.5deg) rotateZ(0.8deg);
+    box-shadow: 0 0 0 4px rgba(10, 20, 168, 0.22), 0 26px 56px -16px rgba(10, 20, 168, 0.32);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotateY(0deg) rotateZ(0deg);
+    box-shadow: var(--shadow);
+  }
+}
+
+@keyframes modalSpinExit {
+  0% {
+    opacity: 1;
+    transform: scale(1) rotateY(0deg) rotateZ(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.76) rotateY(14deg) rotateZ(4.5deg);
+  }
+}
+
+@keyframes moduleSpinEmerge {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) scale(0.86) rotateY(-14deg) rotateZ(-2.6deg);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(1200px) scale(1.008) rotateY(1.4deg) rotateZ(0.35deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) scale(1) rotateY(0deg) rotateZ(0deg);
+  }
+}
+
+@keyframes moduleBlueAura {
+  0% {
+    opacity: 0.42;
+    transform: translate(-50%, -50%) scale(0.28) rotate(-18deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.25) rotate(6deg);
+  }
+}
+
+.spin-view-enter {
+  position: relative;
+  transform-origin: 50% 34%;
+  will-change: transform, opacity;
+  animation: moduleSpinEmerge 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.spin-view-enter::before {
+  content: '';
+  position: fixed;
+  top: 50%;
+  left: 55%;
+  width: min(560px, 72vw);
+  height: min(560px, 72vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(10, 20, 168, 0.24) 0%, rgba(37, 99, 235, 0.10) 45%, transparent 72%);
+  pointer-events: none;
+  z-index: 5;
+  animation: moduleBlueAura 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Mantiene activas las animaciones solicitadas explícitamente aun con reduced-motion en Windows */
 @media (prefers-reduced-motion: reduce) {
+  .modal-backdrop {
+    animation-duration: 220ms !important;
+  }
+  .modal-backdrop.closing {
+    animation-duration: 190ms !important;
+  }
+  .modal {
+    animation-duration: 400ms !important;
+  }
+  .modal.closing {
+    animation-duration: 190ms !important;
+  }
+  .spin-view-enter {
+    animation-duration: 380ms !important;
+  }
+  .spin-view-enter::before {
+    animation-duration: 420ms !important;
+  }
   .sidebar.sidebar-just-opened .nav-item,
   .sidebar.sidebar-just-opened .sidebar-quick-btn,
   .sidebar.sidebar-just-opened .sidebar-client-link {

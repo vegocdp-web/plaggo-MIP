@@ -259,6 +259,7 @@ function renderActiveModule(container) {
 
 let loginTab = 'cloud';
 let bypassConocenosRedirect = false;
+let pendingSpinModuleEnter = false;
 let loginError = '';
 let loginInfo = '';
 
@@ -1173,9 +1174,23 @@ function renderApp() {
     </div>
   `;
 
-  root.querySelectorAll('[data-route]').forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.route)));
+  root.querySelectorAll('[data-route]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.closest('.sidebar, .icon-rail')) {
+        pendingSpinModuleEnter = true;
+      }
+      navigate(btn.dataset.route);
+    });
+  });
   root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', () => navigate('workOrders', { openNew: true }));
-  root.querySelectorAll('[data-jump-client]').forEach((btn) => btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.jumpClient })));
+  root.querySelectorAll('[data-jump-client]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.closest('.sidebar, .icon-rail')) {
+        pendingSpinModuleEnter = true;
+      }
+      navigate('clients', { clientId: btn.dataset.jumpClient });
+    });
+  });
 
   const searchInput = root.querySelector('#global-search-input');
   const dropdownHost = root.querySelector('#global-search-dropdown');
@@ -1447,10 +1462,12 @@ function renderApp() {
   });
 
   const moduleContainer = root.querySelector('#module-container');
+  const useSpinEnter = pendingSpinModuleEnter;
+  pendingSpinModuleEnter = false;
   if (moduleContainer) {
-    moduleContainer.classList.remove('view-enter');
+    moduleContainer.classList.remove('view-enter', 'spin-view-enter');
     void moduleContainer.offsetWidth;
-    moduleContainer.classList.add('view-enter');
+    moduleContainer.classList.add(useSpinEnter ? 'spin-view-enter' : 'view-enter');
     renderActiveModule(moduleContainer);
   }
   syncAiAssistant({ activeRoute, navigate });

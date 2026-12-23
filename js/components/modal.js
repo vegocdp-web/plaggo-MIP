@@ -26,7 +26,7 @@ export function closeModal() {
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
     root.innerHTML = '';
-  }, 150);
+  }, 190);
 }
 
 export function openModal({ title = '', bodyHtml = '', footerHtml = '', size = 'md', onMount = null }) {
