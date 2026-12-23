@@ -2,6 +2,7 @@ import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js'
 import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
+import { consumeModulePixelReveal, markNextModulePixelReveal, playPixelReveal } from './components/pixelReveal.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -1173,9 +1174,23 @@ function renderApp() {
     </div>
   `;
 
-  root.querySelectorAll('[data-route]').forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.route)));
+  root.querySelectorAll('[data-route]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.closest('.sidebar, .icon-rail')) {
+        markNextModulePixelReveal();
+      }
+      navigate(btn.dataset.route);
+    });
+  });
   root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', () => navigate('workOrders', { openNew: true }));
-  root.querySelectorAll('[data-jump-client]').forEach((btn) => btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.jumpClient })));
+  root.querySelectorAll('[data-jump-client]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.closest('.sidebar, .icon-rail')) {
+        markNextModulePixelReveal();
+      }
+      navigate('clients', { clientId: btn.dataset.jumpClient });
+    });
+  });
 
   const searchInput = root.querySelector('#global-search-input');
   const dropdownHost = root.querySelector('#global-search-dropdown');
@@ -1447,11 +1462,15 @@ function renderApp() {
   });
 
   const moduleContainer = root.querySelector('#module-container');
+  const shouldPixelReveal = consumeModulePixelReveal();
   if (moduleContainer) {
-    moduleContainer.classList.remove('view-enter');
+    moduleContainer.classList.remove('view-enter', 'pixel-view-enter');
     void moduleContainer.offsetWidth;
-    moduleContainer.classList.add('view-enter');
+    moduleContainer.classList.add(shouldPixelReveal ? 'pixel-view-enter' : 'view-enter');
     renderActiveModule(moduleContainer);
+    if (shouldPixelReveal) {
+      requestAnimationFrame(() => playPixelReveal(moduleContainer, { variant: 'module' }));
+    }
   }
   syncAiAssistant({ activeRoute, navigate });
 }

@@ -1,5 +1,6 @@
 import { icon } from '../icons.js';
 import { escapeHtml } from '../utils.js';
+import { playPixelReveal } from './pixelReveal.js';
 
 let escHandler = null;
 let closeTimer = null;
@@ -63,8 +64,12 @@ export function openModal({ title = '', bodyHtml = '', footerHtml = '', size = '
   };
   document.addEventListener('keydown', escHandler);
 
+  const modalEl = root.querySelector('.modal');
   if (typeof onMount === 'function') {
-    onMount(root.querySelector('.modal'));
+    onMount(modalEl);
+  }
+  if (modalEl) {
+    requestAnimationFrame(() => playPixelReveal(modalEl, { variant: 'modal' }));
   }
 }
 
