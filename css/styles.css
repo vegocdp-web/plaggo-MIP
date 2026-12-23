@@ -615,7 +615,6 @@ p {
 }
 
 .content-wrap {
-  position: relative;
   padding: 22px 26px;
   max-width: 1360px;
   width: 100%;
@@ -2272,23 +2271,21 @@ table.table {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.42);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(28, 18, 36, 0.55);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 60;
-  animation: backdropIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: backdropIn 180ms ease;
 }
 
 .modal-backdrop.closing {
-  animation: backdropOut 160ms ease forwards;
+  animation: backdropOut 150ms ease forwards;
 }
 
 .modal {
-  position: relative;
   background: var(--surface);
   border: var(--frame-width) solid var(--frame-color);
   border-radius: var(--radius);
@@ -2299,7 +2296,7 @@ table.table {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: modalPop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: modalPop 240ms var(--ease-spring);
 }
 
 .modal.closing {
@@ -4457,48 +4454,8 @@ html[data-theme="dark"] .sidebar-brand .brand-wordmark {
 .sidebar.sidebar-just-opened .nav-item:nth-of-type(n+10) { animation-delay: 215ms; }
 .sidebar.sidebar-just-opened .sidebar-client-link { animation-delay: 230ms; }
 
-/* Barrido de píxeles estilo 642.mp4 (módulos laterales y ventanas emergentes) */
-.pixel-reveal-canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 40;
-  border-radius: inherit;
-}
-
-@keyframes pixelViewEnter {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.pixel-view-enter {
-  animation: pixelViewEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 /* Mantiene activas las animaciones solicitadas explícitamente aun con reduced-motion en Windows */
 @media (prefers-reduced-motion: reduce) {
-  .pixel-view-enter {
-    animation-duration: 340ms !important;
-  }
-  .modal-backdrop {
-    animation-duration: 220ms !important;
-  }
-  .modal-backdrop.closing {
-    animation-duration: 160ms !important;
-  }
-  .modal {
-    animation-duration: 320ms !important;
-  }
-  .modal.closing {
-    animation-duration: 160ms !important;
-  }
   .sidebar.sidebar-just-opened .nav-item,
   .sidebar.sidebar-just-opened .sidebar-quick-btn,
   .sidebar.sidebar-just-opened .sidebar-client-link {
