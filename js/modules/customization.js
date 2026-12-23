@@ -369,7 +369,7 @@ export function renderCustomization(container) {
           <button type="button" class="btn">Botón Estándar</button>
           <button type="button" class="btn btn-primary">${icon('plus', 14)} Botón Principal</button>
           <button type="button" class="btn btn-whatsapp">${icon('message-circle', 14)} WhatsApp</button>
-          <button type="button" class="btn btn-danger">${icon('trash', 14)} Eliminar</button>
+          <button type="button" class="btn btn-danger" data-no-suction="1">${icon('trash', 14)} Eliminar</button>
           <span class="badge badge-primary">Etiqueta de Marca</span>
         </div>
         <div class="text-xs text-muted">Recuerda pulsar <strong>Guardar Cambios</strong> arriba para conservar tu diseño al cerrar o recargar el navegador.</div>

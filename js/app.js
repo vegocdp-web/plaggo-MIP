@@ -2,6 +2,7 @@ import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js'
 import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
+import { initTrashSuction } from './components/trashSuction.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -1504,6 +1505,8 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
+
+initTrashSuction();
 
 window.addEventListener('online', () => {
   const synced = store.syncPendingQueue();
