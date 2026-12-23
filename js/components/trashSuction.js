@@ -10,8 +10,8 @@
 let initialized = false;
 let activeConfirmRestore = null;
 
-function easeInOutCubic(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function easeInQuart(t) {
+  return t * t * t * t;
 }
 
 function easeOutCubic(t) {
@@ -153,62 +153,50 @@ function runGenieSuction(snapshot) {
   const binOnRight = mouthX >= cx;
   const relMouthY = Math.max(12, Math.min(88, ((mouthY - targetRect.top) / Math.max(1, targetRect.height)) * 100));
 
-  const suctionStart = 110;
-  const suctionDur = isSelfBtn ? 500 : 720;
+  const suctionStart = 95;
+  const suctionDur = isSelfBtn ? 320 : 440;
   const t0 = performance.now();
 
   function step(now) {
     const elapsed = now - t0;
 
     if (elapsed < suctionStart) {
-      // Anticipación suave: el elemento se despega un poco mientras se abre la tapa
+      // Pequeña anticipación: ligero encogimiento previo al tirón
       const p = elapsed / suctionStart;
-      const lift = Math.sin(p * Math.PI * 0.5);
-      ghost.style.transformOrigin = `${binOnRight ? '92%' : '8%'} ${relMouthY.toFixed(1)}%`;
-      ghost.style.transform = `perspective(900px) translate3d(0, ${(-lift * 8).toFixed(1)}px, 0) scale(${(1 - lift * 0.03).toFixed(4)}) rotate(${((binOnRight ? -1 : 1) * lift * 2.5).toFixed(2)}deg)`;
+      ghost.style.transform = `scale(${(1 - p * 0.025).toFixed(4)})`;
       requestAnimationFrame(step);
       return;
     }
 
     const p = Math.min(1, (elapsed - suctionStart) / suctionDur);
-    // Curva fluida: permite apreciar el giro y el embudo sin "teletransportarse"
-    const moveE = 0.38 * easeInOutCubic(p) + 0.62 * Math.pow(p, 2.05);
-    const pinchE = easeOutCubic(Math.min(1, p * 1.25));
-    const swirlE = 0.25 * p + 0.75 * Math.pow(p, 1.85);
+    const moveE = easeInQuart(p);
+    const pinchE = easeOutCubic(Math.min(1, p * 1.18));
 
-    // Embudo estilo Genio / Aladino más marcado
-    const nearTop = 0 + (relMouthY - 5) * pinchE;
-    const nearBot = 100 - (95 - relMouthY) * pinchE;
-    const farTop = 0 + (relMouthY - 16) * Math.pow(p, 1.7);
-    const farBot = 100 - (84 - relMouthY) * Math.pow(p, 1.7);
+    // Embudo estilo Genio / Aladino: la orilla cercana al bote se estrangula primero
+    const nearTop = 0 + (relMouthY - 4) * pinchE;
+    const nearBot = 100 - (96 - relMouthY) * pinchE;
+    const farTop = 0 + (relMouthY - 12) * Math.pow(p, 2.2);
+    const farBot = 100 - (88 - relMouthY) * Math.pow(p, 2.2);
 
     const clip = binOnRight
       ? `polygon(0% ${farTop.toFixed(1)}%, 100% ${nearTop.toFixed(1)}%, 100% ${nearBot.toFixed(1)}%, 0% ${farBot.toFixed(1)}%)`
       : `polygon(0% ${nearTop.toFixed(1)}%, 100% ${farTop.toFixed(1)}%, 100% ${farBot.toFixed(1)}%, 0% ${nearBot.toFixed(1)}%)`;
 
-    // Arco suave: primero se eleva ligeramente sobre la boca del bote y luego cae girando
-    const arcLiftY = Math.sin(p * Math.PI) * -44;
-    const arcCurveX = Math.sin(p * Math.PI) * (binOnRight ? -16 : 16);
-
-    const sx = Math.max(0.05, 1 - moveE * 0.95);
-    const sy = Math.max(0.06, 1 - moveE * 0.92);
-
-    // Giro en remolino claramente visible (hasta ~240° acelerando al entrar)
-    const dir = binOnRight ? 1 : -1;
-    const spinDeg = dir * swirlE * 240;
-    const tiltX = Math.sin(p * Math.PI) * 28;
-    const skewDeg = dir * Math.sin(p * Math.PI) * 14;
-
-    const tx = dx * moveE + arcCurveX;
-    const ty = dy * moveE + arcLiftY;
-    const fade = p < 0.70 ? 1 : Math.max(0, 1 - (p - 0.70) / 0.30);
+    const sx = Math.max(0.06, 1 - moveE * 0.94);
+    const sy = Math.max(0.08, 1 - moveE * 0.90);
+    const tilt = (binOnRight ? 1 : -1) * Math.sin(p * Math.PI) * 5.5;
+    const tx = dx * moveE;
+    const ty = dy * moveE;
+    const fade = p < 0.62 ? 1 : Math.max(0, 1 - (p - 0.62) / 0.38);
 
     ghost.style.clipPath = clip;
     ghost.style.webkitClipPath = clip;
-    ghost.style.transformOrigin = '50% 50%';
-    ghost.style.transform = `perspective(900px) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${spinDeg.toFixed(1)}deg) rotateX(${tiltX.toFixed(1)}deg) skewY(${skewDeg.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    ghost.style.transformOrigin = `${binOnRight ? '96%' : '4%'} ${relMouthY.toFixed(1)}%`;
+    ghost.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) skewY(${tilt.toFixed(2)}deg)`;
     ghost.style.opacity = fade.toFixed(3);
-    ghost.style.filter = p > 0.62 ? `blur(${((p - 0.62) * 3.0).toFixed(2)}px)` : 'none';
+    if (p > 0.55) {
+      ghost.style.filter = `blur(${((p - 0.55) * 3.5).toFixed(2)}px)`;
+    }
 
     if (p < 1) {
       requestAnimationFrame(step);
@@ -224,8 +212,8 @@ function runGenieSuction(snapshot) {
       bin.classList.add('is-done');
       setTimeout(() => {
         if (bin.parentNode) bin.parentNode.removeChild(bin);
-      }, 240);
-    }, 280);
+      }, 220);
+    }, 240);
   }
 
   requestAnimationFrame(step);
