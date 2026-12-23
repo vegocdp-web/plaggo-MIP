@@ -2,7 +2,6 @@ import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js'
 import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
-import { consumeSpiderPull, hideSpider, playSpiderNavigation, syncSpiderPerch } from './components/spiderNav.js';
 import { icon } from './icons.js';
 import { renderAuditFolder } from './modules/auditFolder.js';
 import { renderBilling } from './modules/billing.js';
@@ -822,13 +821,11 @@ function renderApp() {
   if (!root) return;
 
   if (window.location.hash.startsWith('#verify=')) {
-    hideSpider();
     renderPublicCertificateVerification(root, window.location.hash.slice(8));
     return;
   }
 
   if (window.location.hash.startsWith('#quote=')) {
-    hideSpider();
     const qToken = decodeURIComponent(window.location.hash.slice(7).trim());
     if (qToken && activeQuoteHashAttempted !== qToken) {
       activeQuoteHashAttempted = qToken;
@@ -841,7 +838,6 @@ function renderApp() {
   }
 
   if (activePortalSession?.data) {
-    hideSpider();
     const aiHost = document.getElementById('ai-assistant-root');
     if (aiHost) aiHost.innerHTML = '';
     renderClientPortalView(root, {
@@ -854,7 +850,6 @@ function renderApp() {
   }
 
   if (window.location.hash.startsWith('#portal=')) {
-    hideSpider();
     const token = decodeURIComponent(window.location.hash.slice(8).trim());
     if (token && portalHashAttempted !== token) {
       portalHashAttempted = token;
@@ -867,7 +862,6 @@ function renderApp() {
   }
 
   if (!state.session) {
-    hideSpider();
     const rawHash = (window.location.hash || '').trim().toLowerCase();
     const isAuthRoute = rawHash === '#login' || rawHash === '#acceso' || rawHash === '#registro';
     if (rawHash === '#registro') {
@@ -1179,31 +1173,9 @@ function renderApp() {
     </div>
   `;
 
-  root.querySelectorAll('[data-route]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.route;
-      const isSidebarNav = Boolean(btn.closest('.sidebar, .icon-rail'));
-      if (isSidebarNav) {
-        playSpiderNavigation(btn, () => navigate(target), { sameRoute: activeRoute === target });
-      } else {
-        navigate(target);
-      }
-    });
-  });
-  root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', (e) => {
-    const btn = e.currentTarget;
-    playSpiderNavigation(btn, () => navigate('workOrders', { openNew: true }));
-  });
-  root.querySelectorAll('[data-jump-client]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const isSidebarNav = Boolean(btn.closest('.sidebar, .icon-rail'));
-      if (isSidebarNav) {
-        playSpiderNavigation(btn, () => navigate('clients', { clientId: btn.dataset.jumpClient }));
-      } else {
-        navigate('clients', { clientId: btn.dataset.jumpClient });
-      }
-    });
-  });
+  root.querySelectorAll('[data-route]').forEach((btn) => btn.addEventListener('click', () => navigate(btn.dataset.route)));
+  root.querySelector('#sidebar-new-wo-btn')?.addEventListener('click', () => navigate('workOrders', { openNew: true }));
+  root.querySelectorAll('[data-jump-client]').forEach((btn) => btn.addEventListener('click', () => navigate('clients', { clientId: btn.dataset.jumpClient })));
 
   const searchInput = root.querySelector('#global-search-input');
   const dropdownHost = root.querySelector('#global-search-dropdown');
@@ -1251,7 +1223,6 @@ function renderApp() {
         sidebarEl.classList.add('sidebar-just-opened');
         setTimeout(() => sidebarEl.classList.remove('sidebar-just-opened'), 520);
       }
-      setTimeout(() => syncSpiderPerch(), 440);
       return;
     }
     mobileSidebarOpen = Boolean(open);
@@ -1476,19 +1447,13 @@ function renderApp() {
   });
 
   const moduleContainer = root.querySelector('#module-container');
-  const spiderPulled = consumeSpiderPull();
   if (moduleContainer) {
-    moduleContainer.classList.remove('view-enter', 'spider-pull-in');
+    moduleContainer.classList.remove('view-enter');
     void moduleContainer.offsetWidth;
-    moduleContainer.classList.add(spiderPulled ? 'spider-pull-in' : 'view-enter');
+    moduleContainer.classList.add('view-enter');
     renderActiveModule(moduleContainer);
   }
   syncAiAssistant({ activeRoute, navigate });
-  if (!isTech) {
-    syncSpiderPerch();
-  } else {
-    hideSpider();
-  }
 }
 
 document.addEventListener('pointerdown', (e) => {
