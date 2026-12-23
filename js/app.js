@@ -1439,6 +1439,7 @@ function renderApp() {
   });
   root.querySelector('#logout-btn')?.addEventListener('click', () => {
     bypassConocenosRedirect = true;
+    try { sessionStorage.removeItem('plaggo_ai_greeted_v1'); } catch (_) {}
     store.logout();
     loginError = '';
     showToast('Sesión cerrada.', 'info');

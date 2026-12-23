@@ -388,20 +388,24 @@ export function playNotificationTone(kind = 'info') {
     const now = sharedAudioCtx.currentTime;
     const notes = kind === 'urgent'
       ? [880, 660, 880]
-      : (kind === 'order' ? [587.33, 880] : [523.25, 659.25]);
+      : kind === 'ai'
+        ? [587.33, 739.99, 880]
+        : (kind === 'order' ? [587.33, 880] : [523.25, 659.25]);
+    const stepSec = kind === 'ai' ? 0.095 : 0.13;
+    const peakGain = kind === 'ai' ? 0.11 : 0.14;
 
     notes.forEach((freq, idx) => {
       const osc = sharedAudioCtx.createOscillator();
       const gain = sharedAudioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.13);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.13);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.13 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.13 + 0.18);
+      osc.frequency.setValueAtTime(freq, now + idx * stepSec);
+      gain.gain.setValueAtTime(0.001, now + idx * stepSec);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + idx * stepSec + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * stepSec + 0.20);
       osc.connect(gain);
       gain.connect(sharedAudioCtx.destination);
-      osc.start(now + idx * 0.13);
-      osc.stop(now + idx * 0.13 + 0.19);
+      osc.start(now + idx * stepSec);
+      osc.stop(now + idx * stepSec + 0.21);
     });
   } catch {
     // Ignorar si el navegador bloquea reproducción automática de audio

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plaggo-mip-pwa-v144';
+const CACHE_NAME = 'plaggo-mip-pwa-v145';
 
 const APP_SHELL = [
   './',

@@ -2,7 +2,7 @@ import { icon } from '../icons.js';
 import { LAB_CATALOG_MEXICO } from '../seedData.js';
 import { store } from '../store.js';
 import { invokePlaggoAi } from '../supabaseClient.js';
-import { buildWhatsAppUrl, escapeHtml, formatMoney, todayISO } from '../utils.js';
+import { buildWhatsAppUrl, escapeHtml, formatMoney, playNotificationTone, todayISO } from '../utils.js';
 
 const ROUTE_LABELS = {
   dashboard: 'Resumen y Agenda',
@@ -790,7 +790,124 @@ function renderAssistant() {
   });
 }
 
+let welcomeBubbleEl = null;
+let welcomeShowTimer = null;
+let welcomeHideTimer = null;
+const AI_GREET_KEY = 'plaggo_ai_greeted_v1';
+
+function dismissAiWelcomeBubble(immediate = false) {
+  clearTimeout(welcomeShowTimer);
+  clearTimeout(welcomeHideTimer);
+  welcomeShowTimer = null;
+  welcomeHideTimer = null;
+  if (!welcomeBubbleEl) return;
+  const el = welcomeBubbleEl;
+  welcomeBubbleEl = null;
+  if (immediate) {
+    el.remove();
+    return;
+  }
+  el.classList.add('is-leaving');
+  setTimeout(() => el.remove(), 220);
+}
+
+function positionWelcomeBubble(bubbleEl) {
+  const anchor = document.getElementById('ai-topbar-toggle');
+  const arrow = bubbleEl.querySelector('.ai-welcome-arrow');
+  const margin = 12;
+  const bw = bubbleEl.offsetWidth || 310;
+
+  if (anchor) {
+    const r = anchor.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      const center = r.left + r.width / 2;
+      let left = center - bw / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - bw - margin, left));
+      const top = Math.max(52, r.bottom + 12);
+      bubbleEl.style.left = `${Math.round(left)}px`;
+      bubbleEl.style.top = `${Math.round(top)}px`;
+      bubbleEl.style.right = 'auto';
+      if (arrow) {
+        const arrowX = Math.max(18, Math.min(bw - 24, center - left - 6));
+        arrow.style.left = `${Math.round(arrowX)}px`;
+        arrow.style.display = 'block';
+      }
+      return;
+    }
+  }
+
+  // Fallback (por ejemplo vista móvil de técnico sin botón en topbar)
+  bubbleEl.style.left = 'auto';
+  bubbleEl.style.right = '14px';
+  bubbleEl.style.top = '66px';
+  if (arrow) arrow.style.display = 'none';
+}
+
+function maybeShowAiWelcomeBubble() {
+  const state = store.getState();
+  const session = state.session;
+  if (!session) {
+    dismissAiWelcomeBubble(true);
+    return;
+  }
+
+  const sessionKey = `${session.userId || session.email || session.name || 'user'}:${state.role || 'admin'}`;
+  try {
+    if (sessionStorage.getItem(AI_GREET_KEY) === sessionKey) return;
+    sessionStorage.setItem(AI_GREET_KEY, sessionKey);
+  } catch (_) {}
+
+  dismissAiWelcomeBubble(true);
+
+  welcomeShowTimer = setTimeout(() => {
+    if (!store.getState().session || isOpen) return;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'ai-welcome-bubble';
+    bubble.setAttribute('role', 'status');
+    bubble.setAttribute('aria-live', 'polite');
+    bubble.innerHTML = `
+      <span class="ai-welcome-arrow" aria-hidden="true"></span>
+      <div class="ai-welcome-head">
+        <div class="ai-welcome-brand">
+          <img src="./assets/plaggo-mark.png" alt="" class="ai-welcome-logo">
+          <span>Asistente MIP · IA</span>
+        </div>
+        <button type="button" class="ai-welcome-close" aria-label="Cerrar saludo">${icon('x', 13)}</button>
+      </div>
+      <p class="ai-welcome-text">Hola, soy tu Asistente MIP · IA. Resuelvo dudas de operación en Plaggo, protocolos MIP y cumplimiento NOM-256.</p>
+      <div class="ai-welcome-foot">Haz clic aquí para consultarme →</div>
+    `;
+
+    document.body.appendChild(bubble);
+    welcomeBubbleEl = bubble;
+    positionWelcomeBubble(bubble);
+    playNotificationTone('ai');
+
+    const scheduleAutoHide = () => {
+      clearTimeout(welcomeHideTimer);
+      welcomeHideTimer = setTimeout(() => dismissAiWelcomeBubble(false), 8500);
+    };
+
+    bubble.addEventListener('mouseenter', () => clearTimeout(welcomeHideTimer));
+    bubble.addEventListener('mouseleave', scheduleAutoHide);
+
+    bubble.querySelector('.ai-welcome-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissAiWelcomeBubble(false);
+    });
+
+    bubble.addEventListener('click', () => {
+      dismissAiWelcomeBubble(true);
+      if (!isOpen) toggleAiAssistant();
+    });
+
+    scheduleAutoHide();
+  }, 550);
+}
+
 export function toggleAiAssistant() {
+  dismissAiWelcomeBubble(true);
   isOpen = !isOpen;
   renderAssistant();
   if (isOpen && window.innerWidth > 680) {
@@ -801,4 +918,5 @@ export function toggleAiAssistant() {
 export function syncAiAssistant({ activeRoute = 'dashboard', navigate = () => {} } = {}) {
   currentContext = { activeRoute, navigate };
   renderAssistant();
+  maybeShowAiWelcomeBubble();
 }
