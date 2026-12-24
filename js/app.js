@@ -623,7 +623,11 @@ function renderLogin(root) {
               <label class="login-label" for="sc-pass">Contraseña</label>
               <input id="sc-pass" type="password" class="login-input" name="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
             </div>
-            <button type="submit" class="login-submit" id="cloud-signup-btn">Crear cuenta</button>
+            <label class="login-legal-check" for="cloud-legal-accept" style="display:flex;align-items:flex-start;gap:9px;margin:2px 0 4px;font-size:12.5px;line-height:1.45;color:var(--text-secondary,#475569);cursor:pointer;">
+              <input id="cloud-legal-accept" type="checkbox" required style="margin-top:2px;width:16px;height:16px;accent-color:var(--primary,#0a14a8);flex-shrink:0;cursor:pointer;">
+              <span>Acepto los <a href="./terminos/" target="_blank" rel="noopener noreferrer" style="color:var(--primary,#0a14a8);font-weight:600;text-decoration:underline;">Términos y Condiciones</a> y el <a href="./privacidad/" target="_blank" rel="noopener noreferrer" style="color:var(--primary,#0a14a8);font-weight:600;text-decoration:underline;">Centro Legal de Privacidad y Muralla Comercial</a> de plaggo.app.</span>
+            </label>
+            <button type="submit" class="login-submit" id="cloud-signup-btn" disabled style="opacity:0.55;cursor:not-allowed;">Crear cuenta</button>
           </form>
           <div class="login-switch-row">
             ¿Ya tienes cuenta?
@@ -757,8 +761,26 @@ function renderLogin(root) {
     renderApp();
   });
 
+  const legalChk = root.querySelector('#cloud-legal-accept');
+  const signupBtnEl = root.querySelector('#cloud-signup-btn');
+  if (legalChk && signupBtnEl) {
+    const syncSignupBtn = () => {
+      const ok = Boolean(legalChk.checked);
+      signupBtnEl.disabled = !ok;
+      signupBtnEl.style.opacity = ok ? '1' : '0.55';
+      signupBtnEl.style.cursor = ok ? 'pointer' : 'not-allowed';
+    };
+    legalChk.addEventListener('change', syncSignupBtn);
+    syncSignupBtn();
+  }
+
   root.querySelector('#signup-cloud-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!root.querySelector('#cloud-legal-accept')?.checked) {
+      loginError = 'Debes aceptar los Términos y Condiciones y el Centro Legal de Privacidad para crear tu cuenta.';
+      renderLogin(root);
+      return;
+    }
     const btn = root.querySelector('#cloud-signup-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Creando empresa...'; }
     const fd = new FormData(e.target);

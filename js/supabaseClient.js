@@ -50,6 +50,7 @@ export async function signUpCloud({ email, password, fullName, companyName, regi
   });
   if (res.error) return res;
 
+  let tenantId = null;
   if (res.data?.session) {
     const boot = await sb.rpc('bootstrap_tenant', {
       p_company_name: companyName || 'Mi Empresa MIP',
@@ -58,6 +59,32 @@ export async function signUpCloud({ email, password, fullName, companyName, regi
       p_phone: phone || ''
     });
     if (boot.error) return { data: res.data, error: boot.error };
+    tenantId = boot.data?.tenant_id || boot.data?.tenantId || (typeof boot.data === 'string' ? boot.data : null);
+  }
+
+  // Registrar aceptación legal (clickwrap) en legal_acceptances
+  const newUserId = res.data?.user?.id || res.data?.session?.user?.id || null;
+  if (newUserId && res.data?.session) {
+    try {
+      const { data: versions } = await sb
+        .from('legal_document_versions')
+        .select('id, document_type')
+        .eq('is_active', true)
+        .in('document_type', ['terms', 'privacy_dpa']);
+
+      if (Array.isArray(versions) && versions.length > 0) {
+        const rows = versions.map((v) => ({
+          user_id: newUserId,
+          tenant_id: tenantId || null,
+          document_version_id: v.id,
+          acceptance_method: 'signup_clickwrap',
+          accepted_at: new Date().toISOString()
+        }));
+        await sb.from('legal_acceptances').insert(rows);
+      }
+    } catch (legalErr) {
+      console.warn('No se pudo registrar legal_acceptances:', legalErr?.message || legalErr);
+    }
   }
   return res;
 }
@@ -74,7 +101,7 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   default_monthly_price: 1100,
   default_currency: 'MXN',
   support_whatsapp: '522297721891',
-  support_email: 'vegocdp@gmail.com',
+  support_email: 'soporte@plaggo.app',
   payment_link_url: '',
   payment_instructions: '',
   global_announcement: '',
