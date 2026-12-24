@@ -731,7 +731,7 @@ function openSendClientEmailModal(t, settings) {
           to: String(fd.get('to')).trim(),
           subject: String(fd.get('subject')).trim(),
           text: String(fd.get('body')),
-          replyTo: settings?.support_email || 'vegocdp@gmail.com',
+          replyTo: settings?.support_email || 'soporte@plaggo.app',
           fromName: 'Plaggo MIP — Suscripciones'
         });
         if (!res.ok) {
@@ -1281,7 +1281,7 @@ function drawSuperAdmin(container) {
               </div>
               <div class="form-group">
                 <label class="form-label">Correo de Soporte / Pagos</label>
-                <input type="email" class="input" name="support_email" value="${escapeHtml(settings.support_email || '')}" placeholder="vegocdp@gmail.com">
+                <input type="email" class="input" name="support_email" value="${escapeHtml(settings.support_email || '')}" placeholder="soporte@plaggo.app">
               </div>
             </div>
 

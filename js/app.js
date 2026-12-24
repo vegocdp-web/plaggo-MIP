@@ -96,7 +96,7 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
   const defaultAmount = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 499);
   const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
   const payInstructions = String(platformSettings.payment_instructions || '').trim();
-  const supportEmail = platformSettings.support_email || 'vegocdp@gmail.com';
+  const supportEmail = platformSettings.support_email || 'soporte@plaggo.app';
 
   openModal({
     title: 'Subir Comprobante de Pago',
@@ -1085,7 +1085,7 @@ function renderApp() {
 
   if (trial.isExpired) {
     const supportWa = String(platformSettings.support_whatsapp || '522297721891').replace(/\D/g, '') || '522297721891';
-    const supportEmail = platformSettings.support_email || 'vegocdp@gmail.com';
+    const supportEmail = platformSettings.support_email || 'soporte@plaggo.app';
     const payUrl = String(platformSettings.payment_link_url || '').trim();
     const payInstructions = String(platformSettings.payment_instructions || '').trim();
     const companyName = tenant.company?.name || 'tu empresa';
