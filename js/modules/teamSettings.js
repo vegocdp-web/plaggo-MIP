@@ -917,12 +917,12 @@ export function renderTeamSettings(container, { navigate }) {
               <input class="input" name="name" required value="${escapeHtml(tenant.company.name)}">
             </div>
             <div class="form-group">
-              <label class="form-label">Identificación Fiscal (${escapeHtml(region.taxIdLabel)}) *</label>
-              <input class="input mono" name="taxId" required value="${escapeHtml(tenant.company.taxId)}">
+              <label class="form-label">Identificación Fiscal (${escapeHtml(region.taxIdLabel)})</label>
+              <input class="input mono" name="taxId" value="${escapeHtml(tenant.company.taxId)}">
             </div>
             <div class="form-group">
-              <label class="form-label">${escapeHtml(region.licenseLabel)} *</label>
-              <input class="input mono" name="sanitaryLicense" required value="${escapeHtml(tenant.company.sanitaryLicense)}">
+              <label class="form-label">${escapeHtml(region.licenseLabel)}</label>
+              <input class="input mono" name="sanitaryLicense" value="${escapeHtml(tenant.company.sanitaryLicense)}">
             </div>
             <div class="form-group">
               <label class="form-label">Teléfono de Contacto (+${escapeHtml(region.phonePrefix)})</label>
@@ -937,8 +937,8 @@ export function renderTeamSettings(container, { navigate }) {
               <input class="input" name="website" value="${escapeHtml(tenant.company.website || '')}" placeholder="www.tuempresa.com">
             </div>
             <div class="form-group">
-              <label class="form-label">Responsable Técnico / Sanitario *</label>
-              <input class="input" name="sanitaryOfficer" required value="${escapeHtml(tenant.company.sanitaryOfficer)}">
+              <label class="form-label">Responsable Técnico / Sanitario</label>
+              <input class="input" name="sanitaryOfficer" value="${escapeHtml(tenant.company.sanitaryOfficer)}">
             </div>
             <div class="form-group">
               <label class="form-label">Cédula / Matrícula Profesional</label>
