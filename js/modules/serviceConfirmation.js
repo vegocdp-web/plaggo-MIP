@@ -4,12 +4,130 @@
 // horario en 1 clic sin necesidad de iniciar sesión.
 // ============================================================================
 
+import { openModal, showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
-import { escapeHtml, formatDate, formatDateTime } from '../utils.js';
+import { store } from '../store.js';
+import { createOrGetServiceConfirmationLink } from '../supabaseClient.js';
+import { buildWhatsAppUrl, escapeHtml, formatDate, formatDateTime } from '../utils.js';
 
 export function buildServiceConfirmUrl(token) {
   const base = `${window.location.origin}${window.location.pathname.replace(/\/index\.html$/i, '/')}`;
   return `${base.endsWith('/') ? base : `${base}/`}#confirm=${encodeURIComponent(token)}`;
+}
+
+export function renderClientConfirmBadge(wo) {
+  const st = String(wo?.clientConfirmStatus || '');
+  if (st === 'Confirmado') {
+    return `<span class="badge badge-ok" style="margin-top:3px;" title="${escapeHtml(wo.clientConfirmedByName ? `Confirmado por ${wo.clientConfirmedByName}` : 'Servicio confirmado por el cliente')}">${icon('check', 11)} Confirmado</span>`;
+  }
+  if (st === 'Reprogramar') {
+    return `<span class="badge badge-warn" style="margin-top:3px;" title="${escapeHtml(wo.clientConfirmNotes || 'El cliente solicitó cambio de horario')}">${icon('alert-triangle', 11)} Reprogramar</span>`;
+  }
+  return '';
+}
+
+export async function openWorkOrderWhatsAppReminderModal({ wo, cli, br, tech, company, region }) {
+  const isCloud = Boolean(store.getState().session?.isCloud);
+  const companyName = String(company?.name || 'Tu proveedor MIP').trim();
+  const clientName = String(cli?.businessName || 'Cliente').trim();
+  const branchName = String(br?.name || '').trim();
+  const branchAddress = String(br?.address || cli?.address || '').trim();
+  const serviceType = String(wo?.serviceType || 'Control de Plagas').trim();
+  const folio = String(wo?.folio || 'OT').trim();
+  const techName = String(tech?.name || '').trim();
+  const phone = String(cli?.whatsapp || cli?.phone || '').trim();
+  const dateLabel = wo?.scheduledAt ? formatDateTime(wo.scheduledAt, region?.locale || 'es-MX') : (wo?.scheduledDate ? formatDate(wo.scheduledDate, region?.locale || 'es-MX') : 'próximamente');
+
+  let confirmUrl = '';
+  let linkError = '';
+  if (isCloud) {
+    const res = await createOrGetServiceConfirmationLink(wo.id);
+    if (res?.ok && res.token) {
+      confirmUrl = buildServiceConfirmUrl(res.token);
+    } else {
+      linkError = res?.error || 'No se pudo obtener el enlace de confirmación.';
+    }
+  }
+
+  const msg24h = [
+    `Hola ${clientName}, te saludamos de *${companyName}*.`,
+    `Te recordamos que mañana *${dateLabel}* tenemos programado tu servicio de ${serviceType}${branchName ? ` en ${branchName}` : ''} (Folio: ${folio}).`,
+    confirmUrl
+      ? `Por favor confirma tu recepción o solicita cambio de horario aquí:\n${confirmUrl}`
+      : `¿Nos confirmas por este medio si podemos asistir en el horario acordado?`,
+    `¡Gracias por tu preferencia!`
+  ].join('\n\n');
+
+  const msg2h = [
+    `Hola ${clientName}, te avisamos que en unas horas nuestro técnico${techName ? ` *${techName}*` : ''} llegará${branchName ? ` a *${branchName}*` : ''}${branchAddress ? ` (${branchAddress})` : ''} para realizar tu servicio de ${serviceType} (Folio: ${folio}).`,
+    `Horario programado: *${dateLabel}*.`,
+    confirmUrl ? `Si necesitas dejar alguna indicación de acceso, puedes hacerlo aquí:\n${confirmUrl}` : `Si hay alguna indicación de acceso, respóndenos por este medio.`,
+    `— ${companyName}`
+  ].join('\n\n');
+
+  const url24h = buildWhatsAppUrl(phone, msg24h, region?.phonePrefix || '52');
+  const url2h = buildWhatsAppUrl(phone, msg2h, region?.phonePrefix || '52');
+  const currentConfirm = String(wo?.clientConfirmStatus || '');
+
+  openModal({
+    title: `Recordatorios WhatsApp — ${folio}`,
+    size: 'md',
+    body: `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card" style="padding:12px;background:var(--surface-alt);margin:0;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="fw-700">${escapeHtml(clientName)}</div>
+              <div class="text-xs text-muted">${escapeHtml(branchName || serviceType)} &bull; ${escapeHtml(dateLabel)}</div>
+              <div class="text-xs" style="margin-top:4px;">
+                <strong>WhatsApp:</strong> ${phone ? `<span class="mono">+${escapeHtml(region?.phonePrefix || '52')} ${escapeHtml(phone)}</span>` : '<span class="text-muted">Sin teléfono registrado (podrás elegir contacto en WhatsApp)</span>'}
+              </div>
+            </div>
+            <div>
+              ${currentConfirm === 'Confirmado'
+                ? `<span class="badge badge-ok">${icon('check', 11)} Confirmado</span>`
+                : currentConfirm === 'Reprogramar'
+                  ? `<span class="badge badge-warn">${icon('alert-triangle', 11)} Reprogramar</span>`
+                  : '<span class="badge badge-info">Pendiente</span>'}
+            </div>
+          </div>
+          ${linkError ? `<div class="text-xs" style="color:var(--danger);margin-top:6px;">${escapeHtml(linkError)}</div>` : ''}
+          ${wo?.clientConfirmNotes ? `<div class="text-xs" style="margin-top:6px;"><strong>Nota del cliente:</strong> ${escapeHtml(wo.clientConfirmNotes)}</div>` : ''}
+        </div>
+
+        <div class="card" style="padding:12px;margin:0;border:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div class="fw-700 text-sm">1. Recordatorio 1 día antes (24 h)</div>
+            <span class="badge badge-primary">Con botón Confirmar</span>
+          </div>
+          <p class="text-xs text-muted" style="margin:0 0 8px;white-space:pre-line;line-height:1.45;">${escapeHtml(msg24h)}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn btn-sm btn-whatsapp" href="${url24h}" target="_blank" rel="noopener">${icon('message-circle', 14)} Enviar WhatsApp (24 h)</a>
+            ${confirmUrl ? `<button type="button" class="btn btn-sm" id="wa-copy-confirm-link">${icon('copy', 14)} Copiar enlace</button>` : ''}
+          </div>
+        </div>
+
+        <div class="card" style="padding:12px;margin:0;border:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div class="fw-700 text-sm">2. Aviso unas horas antes (~2 h)</div>
+            <span class="badge badge-info">En camino próximo</span>
+          </div>
+          <p class="text-xs text-muted" style="margin:0 0 8px;white-space:pre-line;line-height:1.45;">${escapeHtml(msg2h)}</p>
+          <a class="btn btn-sm btn-whatsapp" href="${url2h}" target="_blank" rel="noopener">${icon('message-circle', 14)} Enviar WhatsApp (~2 h)</a>
+        </div>
+      </div>
+    `,
+    onMount: (modalEl) => {
+      modalEl.querySelector('#wa-copy-confirm-link')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(confirmUrl);
+          showToast('Enlace de confirmación copiado.', 'ok');
+        } catch {
+          showToast('No se pudo copiar automáticamente.', 'warn');
+        }
+      });
+    }
+  });
 }
 
 export function renderPublicServiceConfirmLoading(root) {

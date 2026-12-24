@@ -1,5 +1,6 @@
 import { openDocumentPreviewModal, saveDocumentPDF } from '../components/documentExporter.js';
 import { closeModal, openModal, showToast } from '../components/modal.js';
+import { openWorkOrderWhatsAppReminderModal, renderClientConfirmBadge } from './serviceConfirmation.js';
 import { icon } from '../icons.js';
 import { APPLICATION_METHODS, NOM256_PEST_OPTIONS, SUPPLY_CATEGORIES, WO_ACTIVITIES } from '../seedData.js';
 import { store } from '../store.js';
@@ -1047,6 +1048,10 @@ export function renderWorkOrders(container, { navigate, params = {} }) {
                   <td>
                     <div class="fw-600">${escapeHtml(cli?.businessName || '—')}</div>
                     <div class="text-xs text-muted">${escapeHtml(br?.name || '')}</div>
+                    ${renderClientConfirmBadge(wo)}
+                    ${wo.status !== 'Completada' && wo.status !== 'Cancelada'
+                      ? `<div style="margin-top:4px;"><button type="button" class="btn btn-sm btn-whatsapp" style="min-height:24px;padding:2px 8px;font-size:11px;" data-wa-client-wo="${wo.id}" title="Enviar recordatorio 24 h o 2 h por WhatsApp al cliente">${icon('message-circle', 12)} Recordar WA</button></div>`
+                      : ''}
                   </td>
                   <td class="text-sm">
                     <div class="fw-600">${escapeHtml(tech?.name || 'Sin asignar')}</div>
@@ -1139,6 +1144,16 @@ export function renderWorkOrders(container, { navigate, params = {} }) {
     });
   });
   container.querySelectorAll('[data-open-report]').forEach((btn) => btn.addEventListener('click', () => navigate('fieldReport', { workOrderId: btn.dataset.openReport })));
+  container.querySelectorAll('[data-wa-client-wo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const wo = tenant.workOrders.find((w) => w.id === btn.dataset.waClientWo);
+      if (!wo) return;
+      const cli = tenant.clients.find((c) => c.id === wo.clientId);
+      const br = cli?.branches.find((b) => b.id === wo.branchId);
+      const tech = tenant.technicians.find((t) => t.id === wo.technicianId);
+      openWorkOrderWhatsAppReminderModal({ wo, cli, br, tech, company: tenant.company, region });
+    });
+  });
   container.querySelectorAll('[data-del-wo]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (window.confirm('¿Eliminar esta Orden de Trabajo?')) {
