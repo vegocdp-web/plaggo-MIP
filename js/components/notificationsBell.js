@@ -107,6 +107,29 @@ export function buildClientNotifications(tenant) {
     });
   }
 
+  for (const wo of (tenant.workOrders || [])) {
+    if (!wo.clientConfirmStatus || !wo.clientConfirmedAt) continue;
+    const client = clients.find((c) => c.id === wo.clientId);
+    const clientName = client?.businessName || 'Cliente';
+    const isOk = wo.clientConfirmStatus === 'Confirmado';
+    const id = `wo:confirm:${wo.id}:${wo.clientConfirmedAt}`;
+    list.push({
+      id,
+      kind: isOk ? 'wo_confirmed' : 'wo_reschedule',
+      route: 'workOrders',
+      workOrderId: wo.id,
+      quoteId: '',
+      clientId: '',
+      folio: wo.folio || 'OT',
+      clientName,
+      notes: wo.clientConfirmNotes || '',
+      title: isOk ? `Servicio confirmado · ${wo.folio || 'OT'}` : `Cambio solicitado · ${wo.folio || 'OT'}`,
+      summary: `${clientName}${wo.clientConfirmedByName ? ` · ${wo.clientConfirmedByName}` : ''}`,
+      timestamp: wo.clientConfirmedAt,
+      unread: !readSet.has(id)
+    });
+  }
+
   list.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   return list;
 }
@@ -136,10 +159,10 @@ export function renderNotificationsBellHTML(tenant, locale = 'es-MX', isOpen = f
                 Cuando un cliente apruebe una cotización o envíe comentarios en línea, aparecerá aquí.
               </div>
             ` : items.slice(0, 20).map((n) => `
-              <button type="button" class="notif-item ${n.unread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}" data-notif-quote="${escapeHtml(n.quoteId || '')}" data-notif-client="${escapeHtml(n.clientId || '')}">
+              <button type="button" class="notif-item ${n.unread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}" data-notif-quote="${escapeHtml(n.quoteId || '')}" data-notif-client="${escapeHtml(n.clientId || '')}" data-notif-wo="${escapeHtml(n.workOrderId || '')}">
                 <div class="notif-item-top">
-                  <span class="badge ${n.kind === 'approved' ? 'badge-ok' : (n.kind === 'urgent_req' ? 'badge-danger' : (n.kind === 'request' ? 'badge-info' : 'badge-warn'))}">
-                    ${n.kind === 'approved' ? 'Aprobada' : (n.kind === 'urgent_req' ? 'Urgente' : (n.kind === 'request' ? 'Portal Cliente' : 'Cambios'))}
+                  <span class="badge ${n.kind === 'approved' || n.kind === 'wo_confirmed' ? 'badge-ok' : (n.kind === 'urgent_req' ? 'badge-danger' : (n.kind === 'request' ? 'badge-info' : 'badge-warn'))}">
+                    ${n.kind === 'approved' ? 'Aprobada' : (n.kind === 'wo_confirmed' ? 'Confirmado' : (n.kind === 'wo_reschedule' ? 'Reprogramar' : (n.kind === 'urgent_req' ? 'Urgente' : (n.kind === 'request' ? 'Portal Cliente' : 'Cambios'))))}
                   </span>
                   <span class="text-xs text-muted">${n.timestamp ? escapeHtml(formatDateTime(n.timestamp, locale)) : ''}</span>
                 </div>

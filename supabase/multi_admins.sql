@@ -132,6 +132,7 @@ declare
   v_existing_tenant uuid;
   v_tenant_id uuid;
   v_trial_days integer := 15;
+  v_inv public.tenant_admin_invites%rowtype;
 begin
   if v_uid is null then
     raise exception 'Usuario no autenticado';
@@ -143,6 +144,37 @@ begin
   end if;
 
   select email into v_email from auth.users where id = v_uid;
+
+  -- Si este correo tiene una invitación pendiente de administrador, unirlo a esa empresa en lugar de crear una nueva
+  select * into v_inv
+  from public.tenant_admin_invites
+  where lower(email) = lower(coalesce(v_email, ''))
+    and status = 'pending'
+  order by created_at desc
+  limit 1;
+
+  if v_inv.id is not null then
+    insert into public.profiles (
+      id, tenant_id, role, is_primary_admin, role_title, admin_permissions, full_name, email, active
+    )
+    values (
+      v_uid,
+      v_inv.tenant_id,
+      'admin',
+      false,
+      v_inv.role_title,
+      v_inv.admin_permissions,
+      v_inv.full_name,
+      coalesce(v_email, v_inv.email),
+      true
+    );
+
+    update public.tenant_admin_invites
+    set status = 'accepted', accepted_at = now()
+    where id = v_inv.id;
+
+    return jsonb_build_object('tenant_id', v_inv.tenant_id, 'created', false, 'invited', true);
+  end if;
 
   select coalesce(default_trial_days, 15)
   into v_trial_days

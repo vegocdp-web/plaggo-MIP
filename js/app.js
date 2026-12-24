@@ -29,6 +29,11 @@ import {
   renderPublicQuoteView
 } from './modules/quoteApproval.js';
 import { renderQuotes } from './modules/quotes.js';
+import {
+  renderPublicServiceConfirmError,
+  renderPublicServiceConfirmLoading,
+  renderPublicServiceConfirmView
+} from './modules/serviceConfirmation.js';
 import { renderSuperAdmin } from './modules/superAdmin.js';
 import { renderTeamSettings } from './modules/teamSettings.js';
 import { renderTrends } from './modules/trends.js';
@@ -41,8 +46,10 @@ import {
   fetchClientPortalByToken,
   fetchMyPaymentProofs,
   fetchPublicQuoteByToken,
+  fetchPublicServiceConfirmation,
   fetchTenantClientPortals,
   loginClientPortal,
+  respondPublicServiceConfirmation,
   signInCloud,
   signInTechnicianCloud,
   signUpCloud,
@@ -273,6 +280,20 @@ let loginTab = 'cloud';
 let bypassConocenosRedirect = false;
 let pendingSpinModuleEnter = false;
 let inviteHashAttempted = '';
+let confirmHashAttempted = '';
+
+async function openPublicServiceConfirmByToken(root, token) {
+  renderPublicServiceConfirmLoading(root);
+  const res = await fetchPublicServiceConfirmation(token);
+  if (!res?.ok) {
+    renderPublicServiceConfirmError(root, res?.error || 'No se pudo cargar la confirmación del servicio.');
+    return;
+  }
+  renderPublicServiceConfirmView(root, {
+    data: res,
+    onRespond: ({ decision, name, notes }) => respondPublicServiceConfirmation({ token, decision, name, notes })
+  });
+}
 
 async function openAdminInviteAcceptanceView(root, token) {
   root.innerHTML = `
@@ -1012,6 +1033,18 @@ function renderApp() {
     if (token) return;
   }
 
+  if (window.location.hash.startsWith('#confirm=')) {
+    const cToken = decodeURIComponent(window.location.hash.slice(9).trim());
+    if (cToken && confirmHashAttempted !== cToken) {
+      confirmHashAttempted = cToken;
+      const aiHost = document.getElementById('ai-assistant-root');
+      if (aiHost) aiHost.innerHTML = '';
+      openPublicServiceConfirmByToken(root, cToken);
+      return;
+    }
+    if (cToken) return;
+  }
+
   if (window.location.hash.startsWith('#invite=')) {
     const invToken = decodeURIComponent(window.location.hash.slice(8).trim());
     if (invToken && inviteHashAttempted !== invToken) {
@@ -1598,7 +1631,9 @@ function renderApp() {
     btn.addEventListener('click', () => {
       markNotificationRead(tenant.id, btn.dataset.notifId);
       notifOpen = false;
-      if (btn.dataset.notifClient) {
+      if (btn.dataset.notifWo) {
+        navigate('workOrders', { highlightId: btn.dataset.notifWo });
+      } else if (btn.dataset.notifClient) {
         navigate('clients', { clientId: btn.dataset.notifClient, detailTab: 'requests' });
       } else {
         navigate('quotes', { highlightId: btn.dataset.notifQuote || '' });

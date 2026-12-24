@@ -1014,3 +1014,37 @@ export async function signUpInvitedAdmin({ email, password, fullName, token, exi
   if (!acc?.ok) return { ok: false, error: acc?.error || 'No se pudo vincular tu cuenta a la empresa.' };
   return { ok: true, tenantId: acc.tenantId };
 }
+
+// --- Confirmación de servicio 24 h antes (#confirm=<TOKEN>) ---
+export async function createOrGetServiceConfirmationLink(workOrderId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('create_or_get_service_confirmation_link', {
+    p_work_order_id: String(workOrderId || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo generar el enlace de confirmación.' };
+  return data || { ok: false, error: 'Respuesta inválida.' };
+}
+
+export async function fetchPublicServiceConfirmation(token) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_public_service_confirmation', {
+    p_token: String(token || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo cargar la orden de trabajo.' };
+  return data || { ok: false, error: 'Enlace no encontrado.' };
+}
+
+export async function respondPublicServiceConfirmation({ token, decision, name = '', notes = '' }) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('respond_public_service_confirmation', {
+    p_token: String(token || '').trim(),
+    p_decision: String(decision || 'confirmed'),
+    p_name: String(name || '').trim(),
+    p_notes: String(notes || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo guardar tu respuesta.' };
+  return data || { ok: false, error: 'Respuesta inválida.' };
+}
