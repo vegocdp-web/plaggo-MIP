@@ -15,7 +15,8 @@ const SYNC_COLLECTIONS = [
   'auditDocuments',
   'archivedDocuments',
   'serviceCatalog',
-  'labCatalogCustom'
+  'labCatalogCustom',
+  'trashBin'
 ];
 
 let clientInstance = null;

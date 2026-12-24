@@ -150,6 +150,7 @@ class PlaggoStore {
           if (!tech.pin) tech.pin = '1234';
         }
         if (!Array.isArray(t.archivedDocuments)) t.archivedDocuments = [];
+if (!Array.isArray(t.trashBin)) t.trashBin = [];
         // Migración automática: asegurar croquis y coordenadas base en sucursales existentes
         this.ensureCroquisMigration(t);
       }
@@ -378,6 +379,7 @@ class PlaggoStore {
       invoices: [],
       auditDocuments: [],
       archivedDocuments: [],
+      trashBin: [],
       serviceCatalog: records.serviceCatalog || [],
       labCatalogCustom: records.labCatalogCustom || [],
       syncQueue: []
@@ -522,6 +524,7 @@ class PlaggoStore {
         invoices: records?.invoices || [],
         auditDocuments: records?.auditDocuments || [],
         archivedDocuments: records?.archivedDocuments || [],
+      trashBin: (records?.trashBin || []).filter((item) => !item?.expiresAt || new Date(item.expiresAt).getTime() > Date.now()),
         serviceCatalog: records?.serviceCatalog || [],
         labCatalogCustom: records?.labCatalogCustom || [],
         clientRequests: reqRes?.ok && Array.isArray(reqRes.requests) ? reqRes.requests : [],
@@ -1322,6 +1325,8 @@ class PlaggoStore {
 
   deleteClient(clientId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.clients.find((c) => c.id === clientId);
+    if (target) this.moveToTrash('clients', target, target.businessName || 'Cliente');
     tenant.clients = tenant.clients.filter((c) => c.id !== clientId);
     this.deleteCloudIfOnline('clients', clientId);
     this.persist();
@@ -1546,6 +1551,8 @@ class PlaggoStore {
 
   deleteQuote(quoteId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.quotes.find((q) => q.id === quoteId);
+    if (target) this.moveToTrash('quotes', target, `${target.folio || 'Cotización'}`);
     tenant.quotes = tenant.quotes.filter((q) => q.id !== quoteId);
     this.deleteCloudIfOnline('quotes', quoteId);
     this.persist();
@@ -1690,6 +1697,8 @@ class PlaggoStore {
 
   deleteWorkOrder(woId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.workOrders.find((w) => w.id === woId);
+    if (target) this.moveToTrash('workOrders', target, `${target.folio || 'OT'} — ${target.serviceType || 'Servicio'}`);
     tenant.workOrders = tenant.workOrders.filter((w) => w.id !== woId);
     this.deleteCloudIfOnline('workOrders', woId);
     this.persist();
@@ -1699,9 +1708,12 @@ class PlaggoStore {
     const tenant = this.getActiveTenant();
     const rep = tenant.serviceReports.find((r) => r.id === reportId);
     if (!rep) return;
+    this.moveToTrash('serviceReports', rep, `${rep.folio || 'Reporte en Campo'}`);
     tenant.serviceReports = tenant.serviceReports.filter((r) => r.id !== reportId);
     this.deleteCloudIfOnline('serviceReports', reportId);
     if (rep.certificateId) {
+      const certTarget = tenant.certificates.find((c) => c.id === rep.certificateId);
+      if (certTarget) this.moveToTrash('certificates', certTarget, `${certTarget.folio || 'Certificado'}`);
       tenant.certificates = tenant.certificates.filter((c) => c.id !== rep.certificateId);
       this.deleteCloudIfOnline('certificates', rep.certificateId);
     }
@@ -1997,6 +2009,8 @@ class PlaggoStore {
 
   deleteCertificate(certId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.certificates.find((c) => c.id === certId);
+    if (target) this.moveToTrash('certificates', target, `${target.folio || 'Certificado'} — ${target.serviceCategory || 'Control de Plagas'}`);
     tenant.certificates = tenant.certificates.filter((c) => c.id !== certId);
     this.deleteCloudIfOnline('certificates', certId);
     for (const rep of tenant.serviceReports) {
@@ -2058,6 +2072,8 @@ class PlaggoStore {
 
   deleteInventoryItem(itemId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.inventory.find((i) => i.id === itemId);
+    if (target) this.moveToTrash('inventory', target, target.name || 'Producto');
     tenant.inventory = tenant.inventory.filter((i) => i.id !== itemId);
     this.deleteCloudIfOnline('inventory', itemId);
     this.persist();
@@ -2128,9 +2144,11 @@ class PlaggoStore {
 
   deleteInvoice(invoiceId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.invoices.find((f) => f.id === invoiceId);
     const before = tenant.invoices.length;
     tenant.invoices = tenant.invoices.filter((f) => f.id !== invoiceId);
     if (tenant.invoices.length === before) return false;
+    if (target) this.moveToTrash('invoices', target, `${target.folioFiscal || 'Factura'} — ${target.clientName || ''}`.trim());
     this.deleteCloudIfOnline('invoices', invoiceId);
     this.persist();
     return true;
@@ -2172,9 +2190,11 @@ class PlaggoStore {
 
   deleteAuditDocument(docId) {
     const tenant = this.getActiveTenant();
+    const target = tenant.auditDocuments.find((d) => d.id === docId);
     const before = tenant.auditDocuments.length;
     tenant.auditDocuments = tenant.auditDocuments.filter((d) => d.id !== docId);
     if (tenant.auditDocuments.length === before) return false;
+    if (target) this.moveToTrash('auditDocuments', target, target.title || target.fileName || 'Documento Sanitario');
     this.deleteCloudIfOnline('auditDocuments', docId);
     this.persist();
     return true;
@@ -2214,9 +2234,93 @@ class PlaggoStore {
   deleteArchivedDocument(docId) {
     const tenant = this.getActiveTenant();
     if (!Array.isArray(tenant.archivedDocuments)) return;
+    const target = tenant.archivedDocuments.find((d) => d.id === docId);
+    if (target) this.moveToTrash('archivedDocuments', target, target.title || target.fileName || 'PDF Archivado');
     tenant.archivedDocuments = tenant.archivedDocuments.filter((d) => d.id !== docId);
     this.deleteCloudIfOnline('archivedDocuments', docId);
     this.persist();
+  }
+
+  // --- Papelera Temporal de 24 horas (privada por empresa, sin SQL extra) ---
+  purgeExpiredTrash() {
+    const tenant = this.getActiveTenant();
+    if (!Array.isArray(tenant.trashBin)) {
+      tenant.trashBin = [];
+      return 0;
+    }
+    const now = Date.now();
+    const expired = tenant.trashBin.filter((item) => {
+      const exp = new Date(item?.expiresAt || 0).getTime();
+      return !Number.isFinite(exp) || exp <= now;
+    });
+    if (expired.length === 0) return 0;
+    tenant.trashBin = tenant.trashBin.filter((item) => new Date(item?.expiresAt || 0).getTime() > now);
+    for (const item of expired) {
+      this.deleteCloudIfOnline('trashBin', item.id);
+    }
+    this.persist();
+    return expired.length;
+  }
+
+  getTrashItems() {
+    this.purgeExpiredTrash();
+    const tenant = this.getActiveTenant();
+    return Array.isArray(tenant.trashBin) ? tenant.trashBin : [];
+  }
+
+  moveToTrash(collection, item, label = 'Registro') {
+    if (!collection || !item) return null;
+    const tenant = this.getActiveTenant();
+    if (!Array.isArray(tenant.trashBin)) tenant.trashBin = [];
+    this.purgeExpiredTrash();
+    const now = Date.now();
+    const entry = {
+      id: generateId('trash'),
+      collection,
+      label: String(label || 'Registro').slice(0, 120),
+      originalId: item.id || null,
+      deletedBy: this.state.session?.name || 'Administrador',
+      deletedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+      data: JSON.parse(JSON.stringify(item))
+    };
+    tenant.trashBin.unshift(entry);
+    if (tenant.trashBin.length > 80) {
+      const removed = tenant.trashBin.slice(80);
+      tenant.trashBin = tenant.trashBin.slice(0, 80);
+      for (const r of removed) this.deleteCloudIfOnline('trashBin', r.id);
+    }
+    return entry;
+  }
+
+  restoreFromTrash(trashId) {
+    this.purgeExpiredTrash();
+    const tenant = this.getActiveTenant();
+    if (!Array.isArray(tenant.trashBin)) return { ok: false, error: 'La papelera está vacía.' };
+    const idx = tenant.trashBin.findIndex((item) => item.id === trashId);
+    if (idx < 0) return { ok: false, error: 'Este elemento ya expiró o fue eliminado.' };
+    const entry = tenant.trashBin[idx];
+    const col = entry.collection;
+    if (!Array.isArray(tenant[col])) tenant[col] = [];
+    const exists = tenant[col].some((r) => r.id === entry.data?.id);
+    if (!exists && entry.data) {
+      tenant[col].unshift(entry.data);
+    }
+    tenant.trashBin.splice(idx, 1);
+    this.deleteCloudIfOnline('trashBin', trashId);
+    this.persist();
+    return { ok: true, entry };
+  }
+
+  permanentlyDeleteTrashItem(trashId) {
+    const tenant = this.getActiveTenant();
+    if (!Array.isArray(tenant.trashBin)) return false;
+    const before = tenant.trashBin.length;
+    tenant.trashBin = tenant.trashBin.filter((item) => item.id !== trashId);
+    if (tenant.trashBin.length === before) return false;
+    this.deleteCloudIfOnline('trashBin', trashId);
+    this.persist();
+    return true;
   }
 }
 

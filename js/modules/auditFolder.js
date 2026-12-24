@@ -343,6 +343,26 @@ export function renderAuditFolder(container) {
   }
   const clientGroups = Array.from(groupedByClient.values()).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
+  const trashItems = store.getTrashItems();
+  const TRASH_LABELS = {
+    clients: 'Cliente',
+    quotes: 'Cotización',
+    workOrders: 'Orden de Trabajo',
+    serviceReports: 'Reporte en Campo',
+    certificates: 'Certificado',
+    inventory: 'Inventario',
+    invoices: 'Factura',
+    auditDocuments: 'Doc. Sanitario / HDS',
+    archivedDocuments: 'PDF Archivado'
+  };
+  const formatRemaining24h = (expiresIso) => {
+    const ms = Math.max(0, new Date(expiresIso).getTime() - Date.now());
+    const totalMin = Math.floor(ms / 60000);
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    return hrs > 0 ? `Quedan ${hrs}h ${mins}m` : `Quedan ${mins}m`;
+  };
+
   container.innerHTML = `
     <div class="page-header">
       <div>
@@ -363,6 +383,7 @@ export function renderAuditFolder(container) {
     <div class="tabs">
       <button type="button" class="tab-btn ${activeAuditTab === 'archive' ? 'active' : ''}" data-audit-tab="archive">Archivo General de PDFs (${archived.length})</button>
       <button type="button" class="tab-btn ${activeAuditTab === 'legal' ? 'active' : ''}" data-audit-tab="legal">Expediente Legal y HDS (${tenant.auditDocuments.length})</button>
+      <button type="button" class="tab-btn ${activeAuditTab === 'trash' ? 'active' : ''}" data-audit-tab="trash">${icon('trash', 14)} Papelera 24 h (${trashItems.length})</button>
     </div>
 
     ${activeAuditTab === 'archive' ? `
@@ -443,6 +464,43 @@ export function renderAuditFolder(container) {
           </div>
         `;
       }).join('')}
+    ` : activeAuditTab === 'trash' ? `
+      <div class="card">
+        <div class="card-header" style="gap:10px;flex-wrap:wrap;">
+          <div>
+            <h3 class="card-title">Papelera Temporal de 24 Horas (${trashItems.length})</h3>
+            <div class="text-xs text-muted">Todo lo que elimines se guarda aquí durante <strong>24 horas</strong> por si necesitas restaurarlo. Pasado ese tiempo se borra de forma definitiva y automática. Solo tu empresa puede ver esta papelera.</div>
+          </div>
+        </div>
+        ${trashItems.length === 0 ? `
+          <p class="text-muted text-sm" style="margin:0;">La papelera está vacía. Cuando elimines algún documento o registro, aparecerá aquí durante 24 horas para que puedas recuperarlo.</p>
+        ` : `
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Tipo</th><th>Elemento eliminado</th><th>Eliminado</th><th>Tiempo restante</th><th>Acciones</th></tr></thead>
+              <tbody>
+                ${trashItems.map((item) => `
+                  <tr>
+                    <td><span class="badge badge-info">${escapeHtml(TRASH_LABELS[item.collection] || item.collection)}</span></td>
+                    <td>
+                      <div class="fw-600">${escapeHtml(item.label || 'Registro')}</div>
+                      <div class="text-xs text-muted">${escapeHtml(item.deletedBy || '')}</div>
+                    </td>
+                    <td class="text-xs">${formatDateTime(item.deletedAt, region.locale)}</td>
+                    <td><span class="badge badge-warn">${escapeHtml(formatRemaining24h(item.expiresAt))}</span></td>
+                    <td>
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-sm btn-ok" data-restore-trash="${escapeHtml(item.id)}">${icon('undo', 13)} Restaurar</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-no-suction="1" data-purge-trash="${escapeHtml(item.id)}" title="Eliminar definitivamente ahora">${icon('trash', 13)}</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </div>
     ` : `
       <div class="card">
         <div class="grid-2" style="gap:10px;">
@@ -608,11 +666,31 @@ export function renderAuditFolder(container) {
     btn.addEventListener('click', () => {
       const doc = tenant.auditDocuments.find((d) => d.id === btn.dataset.delAuditDoc);
       if (!doc) return;
-      if (!window.confirm(`¿Eliminar "${doc.title}" de Documentos Sanitarios Oficiales?`)) return;
+      if (!window.confirm(`¿Eliminar "${doc.title}" de Documentos Sanitarios Oficiales? Podrás recuperarlo en Papelera 24 h.`)) return;
       if (store.deleteAuditDocument(doc.id)) {
-        showToast('Documento sanitario eliminado.', 'info');
+        showToast('Movido a Papelera 24 h. Puedes restaurarlo cuando quieras.', 'info');
         renderAuditFolder(container);
       }
+    });
+  });
+  container.querySelectorAll('[data-restore-trash]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = store.restoreFromTrash(btn.dataset.restoreTrash);
+      if (!res?.ok) {
+        showToast(res?.error || 'No se pudo restaurar el elemento.', 'warn');
+      } else {
+        showToast(`Restaurado: ${res.entry?.label || 'Elemento'}.`, 'ok');
+      }
+      renderAuditFolder(container);
+    });
+  });
+  container.querySelectorAll('[data-purge-trash]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!window.confirm('¿Eliminar este elemento DEFINITIVAMENTE ahora? Ya no podrás recuperarlo.')) return;
+      if (store.permanentlyDeleteTrashItem(btn.dataset.purgeTrash)) {
+        showToast('Elemento eliminado definitivamente.', 'info');
+      }
+      renderAuditFolder(container);
     });
   });
 }
