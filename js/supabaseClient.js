@@ -105,19 +105,29 @@ export async function getCloudSessionContext() {
 
   let { data: profile, error: profErr } = await sb
     .from('profiles')
-    .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin')
+    .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin, is_primary_admin, role_title, admin_permissions')
     .eq('id', session.user.id)
     .maybeSingle();
 
-  // Compatibilidad si aún no se ejecuta super_admin.sql en Supabase
-  if (profErr && /is_super_admin/i.test(profErr.message || '')) {
+  // Compatibilidad si aún no se ejecutan columnas nuevas en Supabase
+  if (profErr && /is_super_admin|is_primary_admin|role_title|admin_permissions/i.test(profErr.message || '')) {
     const fallbackProf = await sb
       .from('profiles')
-      .select('id, tenant_id, role, full_name, email, phone, active')
+      .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin')
       .eq('id', session.user.id)
       .maybeSingle();
-    profile = fallbackProf.data ? { ...fallbackProf.data, is_super_admin: false } : null;
-    profErr = fallbackProf.error;
+    if (fallbackProf.error && /is_super_admin/i.test(fallbackProf.error.message || '')) {
+      const legacyProf = await sb
+        .from('profiles')
+        .select('id, tenant_id, role, full_name, email, phone, active')
+        .eq('id', session.user.id)
+        .maybeSingle();
+      profile = legacyProf.data ? { ...legacyProf.data, is_super_admin: false } : null;
+      profErr = legacyProf.error;
+    } else {
+      profile = fallbackProf.data || null;
+      profErr = fallbackProf.error;
+    }
   }
 
   if (profErr) return { session, profile: null, tenantRow: null, platformSettings, error: profErr.message };
@@ -135,10 +145,10 @@ export async function getCloudSessionContext() {
 
     let retry = await sb
       .from('profiles')
-      .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin')
+      .select('id, tenant_id, role, full_name, email, phone, active, is_super_admin, is_primary_admin, role_title, admin_permissions')
       .eq('id', session.user.id)
       .maybeSingle();
-    if (retry.error && /is_super_admin/i.test(retry.error.message || '')) {
+    if (retry.error && /is_super_admin|is_primary_admin|role_title|admin_permissions/i.test(retry.error.message || '')) {
       retry = await sb
         .from('profiles')
         .select('id, tenant_id, role, full_name, email, phone, active')
@@ -154,11 +164,11 @@ export async function getCloudSessionContext() {
 
   let { data: tenantRow, error: tenErr } = await sb
     .from('tenants')
-    .select('id, name, region_code, company_config, plan_status, trial_ends_at, subscription_ends_at, plan_name, monthly_price, currency_code, max_admins, max_technicians, suspended_reason')
+    .select('id, name, region_code, company_config, plan_status, plan_tier, trial_ends_at, subscription_ends_at, plan_name, monthly_price, currency_code, max_admins, max_technicians, suspended_reason')
     .eq('id', profile.tenant_id)
     .maybeSingle();
 
-  if (tenErr && /subscription_ends_at|plan_name|max_admins|max_technicians|suspended_reason/i.test(tenErr.message || '')) {
+  if (tenErr && /plan_tier|subscription_ends_at|plan_name|max_admins|max_technicians|suspended_reason/i.test(tenErr.message || '')) {
     const fallbackTen = await sb
       .from('tenants')
       .select('id, name, region_code, company_config, plan_status, trial_ends_at')
@@ -192,6 +202,22 @@ export async function loadCloudTenantRecords(tenantId) {
   return grouped;
 }
 
+export async function saveCloudCompanyConfig(tenantId, companyObj) {
+  const sb = getSupabase();
+  if (!sb || !tenantId || !companyObj) return { ok: false };
+  const { error } = await sb
+    .from('tenants')
+    .update({
+      name: companyObj.name || 'Mi Empresa MIP',
+      region_code: companyObj.countryCode || 'MX',
+      company_config: companyObj,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', tenantId);
+  if (error) return { ok: false, error: error.message || 'No se pudo guardar la configuración de empresa.' };
+  return { ok: true };
+}
+
 export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
   const sb = getSupabase();
   if (!sb || !tenantId || !tenantObj) return { ok: false };
@@ -201,7 +227,7 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
     .from('tenants')
     .update({
       name: tenantObj.company?.name || tenantObj.name || 'Mi Empresa MIP',
-      region_code: tenantObj.regionCode || 'MX',
+      region_code: tenantObj.company?.countryCode || tenantObj.regionCode || 'MX',
       company_config: tenantObj.company || {},
       updated_at: new Date().toISOString()
     })

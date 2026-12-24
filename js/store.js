@@ -11,6 +11,7 @@ import {
   getCloudSessionContext,
   loadCloudTenantRecords,
   refreshTechnicianCloud,
+  saveCloudCompanyConfig,
   signOutCloud,
   syncCloudTenantState,
   syncTechnicianCloudRecords,
@@ -1092,6 +1093,9 @@ class PlaggoStore {
     const tenant = this.getActiveTenant();
     Object.assign(tenant.company, patch);
     this.persist();
+    if (this.state.session?.isCloud && this.state.role === 'admin' && !this.isOffline()) {
+      saveCloudCompanyConfig(this.state.session.tenantId, tenant.company).catch(() => {});
+    }
   }
 
   // --- Planes, Permisos y Cupo (Micro: 2/5, Mediana: 4/6, Grande: Ilimitados/12) ---
