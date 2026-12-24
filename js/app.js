@@ -49,12 +49,15 @@ import {
   fetchPublicServiceConfirmation,
   fetchTenantClientPortals,
   loginClientPortal,
+  listenPasswordRecovery,
   respondPublicServiceConfirmation,
+  sendPasswordResetEmail,
   signInCloud,
   signInTechnicianCloud,
   signUpCloud,
   signUpInvitedAdmin,
   submitPaymentProof,
+  updateCloudPassword,
   upsertCloudClientPortal
 } from './supabaseClient.js';
 import { decodeVerifyPayload, escapeHtml, formatDate, playNotificationTone } from './utils.js';
@@ -278,6 +281,7 @@ function renderActiveModule(container) {
 
 let loginTab = 'cloud';
 let bypassConocenosRedirect = false;
+let passwordRecoveryActive = false;
 let pendingSpinModuleEnter = false;
 let inviteHashAttempted = '';
 let confirmHashAttempted = '';
@@ -591,11 +595,46 @@ function renderLogin(root) {
               <label class="login-label" for="lc-pass">Contraseña</label>
               <input id="lc-pass" type="password" class="login-input" name="password" required autocomplete="current-password" placeholder="••••••••">
             </div>
+            <div style="text-align:right;margin:-6px 0 4px;">
+              <button type="button" class="login-text-link" data-login-tab="forgot" style="font-size:12.5px;">¿Olvidaste tu contraseña?</button>
+            </div>
             <button type="submit" class="login-submit" id="cloud-login-btn">Entrar</button>
           </form>
           <div class="login-switch-row">
             ¿Nuevo en Plaggo?
             <button type="button" class="login-text-link" data-login-tab="cloudSignup">Crear empresa (${trialDays} días gratis)</button>
+          </div>
+        ` : loginTab === 'forgot' ? `
+          <form id="forgot-password-form" class="login-form">
+            <p class="text-xs text-muted" style="margin:0 0 6px;line-height:1.45;">
+              Escribe el correo con el que te registraste y te enviaremos un enlace seguro para crear una nueva contraseña.
+            </p>
+            <div class="login-field">
+              <label class="login-label" for="fp-email">Correo registrado</label>
+              <input id="fp-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="tu@empresa.com">
+            </div>
+            <button type="submit" class="login-submit" id="forgot-submit-btn">Enviar enlace de recuperación</button>
+          </form>
+          <div class="login-switch-row">
+            <button type="button" class="login-text-link" data-login-tab="cloud">Volver a iniciar sesión</button>
+          </div>
+        ` : loginTab === 'resetPassword' ? `
+          <form id="reset-password-form" class="login-form">
+            <p class="text-xs text-muted" style="margin:0 0 6px;line-height:1.45;">
+              Escribe y confirma tu nueva contraseña (mínimo 6 caracteres).
+            </p>
+            <div class="login-field">
+              <label class="login-label" for="rp-pass">Nueva contraseña</label>
+              <input id="rp-pass" type="password" class="login-input" name="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+            </div>
+            <div class="login-field">
+              <label class="login-label" for="rp-pass2">Confirmar nueva contraseña</label>
+              <input id="rp-pass2" type="password" class="login-input" name="passwordConfirm" required minlength="6" autocomplete="new-password" placeholder="Repite tu contraseña">
+            </div>
+            <button type="submit" class="login-submit" id="reset-submit-btn">Guardar nueva contraseña</button>
+          </form>
+          <div class="login-switch-row">
+            <button type="button" class="login-text-link" data-login-tab="cloud">Volver a iniciar sesión</button>
           </div>
         ` : loginTab === 'cloudSignup' ? (signupsAllowed ? `
           <form id="signup-cloud-form" class="login-form">
@@ -729,6 +768,62 @@ function renderLogin(root) {
       loginInfo = '';
       renderLogin(root);
     });
+  });
+
+  root.querySelector('#forgot-password-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#forgot-submit-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando enlace...'; }
+    const fd = new FormData(e.target);
+    const res = await sendPasswordResetEmail(fd.get('email'));
+    if (res?.error) {
+      loginError = res.error.message || 'No se pudo enviar el enlace de recuperación.';
+      loginInfo = '';
+      renderLogin(root);
+      return;
+    }
+    loginError = '';
+    loginInfo = 'Te enviamos un enlace seguro a tu correo para crear una nueva contraseña. Revisa tu bandeja de entrada o Spam.';
+    loginTab = 'cloud';
+    renderLogin(root);
+  });
+
+  root.querySelector('#reset-password-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const p1 = String(fd.get('password') || '');
+    const p2 = String(fd.get('passwordConfirm') || '');
+    if (p1.length < 6) {
+      loginError = 'La contraseña debe tener al menos 6 caracteres.';
+      renderLogin(root);
+      return;
+    }
+    if (p1 !== p2) {
+      loginError = 'Las contraseñas no coinciden. Verifica ambos campos.';
+      renderLogin(root);
+      return;
+    }
+    const btn = root.querySelector('#reset-submit-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    const res = await updateCloudPassword(p1);
+    if (res?.error) {
+      loginError = res.error.message || 'No se pudo actualizar la contraseña. Solicita un nuevo enlace.';
+      renderLogin(root);
+      return;
+    }
+    passwordRecoveryActive = false;
+    try { history.replaceState(null, '', `${window.location.pathname}#login`); } catch (_) {}
+    loginError = '';
+    loginInfo = '¡Contraseña actualizada! Ya puedes iniciar sesión con tu nueva contraseña.';
+    loginTab = 'cloud';
+    showToast('Contraseña actualizada correctamente.', 'ok');
+    const hyd = await store.hydrateFromCloud();
+    if (hyd?.ok) {
+      activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
+      renderApp();
+      return;
+    }
+    renderLogin(root);
   });
 
   root.querySelector('#login-cloud-form')?.addEventListener('submit', async (e) => {
@@ -1079,11 +1174,24 @@ function renderApp() {
     if (invToken) return;
   }
 
+  const rawHashCheck = (window.location.hash || '').trim().toLowerCase();
+  if (passwordRecoveryActive || rawHashCheck.includes('reset-password') || rawHashCheck.includes('type=recovery')) {
+    passwordRecoveryActive = true;
+    bypassConocenosRedirect = true;
+    loginTab = 'resetPassword';
+    applyBrandingTheme(null);
+    renderLogin(root);
+    return;
+  }
+
   if (!state.session) {
     const rawHash = (window.location.hash || '').trim().toLowerCase();
-    const isAuthRoute = rawHash === '#login' || rawHash === '#acceso' || rawHash === '#registro';
+    const isAuthRoute = rawHash === '#login' || rawHash === '#acceso' || rawHash === '#registro' || rawHash === '#reset-password';
     if (rawHash === '#registro') {
       loginTab = 'cloudSignup';
+      bypassConocenosRedirect = true;
+    } else if (rawHash === '#reset-password') {
+      loginTab = 'resetPassword';
       bypassConocenosRedirect = true;
     } else if (rawHash === '#login' || rawHash === '#acceso') {
       bypassConocenosRedirect = true;
@@ -1751,6 +1859,14 @@ function detectDevicePerformanceMode() {
 
 detectDevicePerformanceMode();
 initTrashSuction();
+listenPasswordRecovery(() => {
+  passwordRecoveryActive = true;
+  bypassConocenosRedirect = true;
+  loginTab = 'resetPassword';
+  loginError = '';
+  loginInfo = '';
+  renderApp();
+});
 
 window.addEventListener('online', () => {
   const synced = store.syncPendingQueue();

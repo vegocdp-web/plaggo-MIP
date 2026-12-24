@@ -95,6 +95,38 @@ export async function signOutCloud() {
   await sb.auth.signOut();
 }
 
+export async function sendPasswordResetEmail(email) {
+  const sb = getSupabase();
+  if (!sb) return { error: { message: 'Librería de Supabase aún no cargada.' } };
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { error: { message: 'Escribe un correo electrónico válido.' } };
+  }
+  const base = `${window.location.origin}${window.location.pathname.replace(/\/index\.html$/i, '/')}`;
+  const redirectTo = `${base.endsWith('/') ? base : `${base}/`}#reset-password`;
+  return sb.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+}
+
+export async function updateCloudPassword(newPassword) {
+  const sb = getSupabase();
+  if (!sb) return { error: { message: 'Librería de Supabase aún no cargada.' } };
+  const pwd = String(newPassword || '');
+  if (pwd.length < 6) {
+    return { error: { message: 'La nueva contraseña debe tener al menos 6 caracteres.' } };
+  }
+  return sb.auth.updateUser({ password: pwd });
+}
+
+export function listenPasswordRecovery(onRecovery) {
+  const sb = getSupabase();
+  if (!sb || typeof onRecovery !== 'function') return;
+  sb.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      onRecovery();
+    }
+  });
+}
+
 export const DEFAULT_PLATFORM_SETTINGS = {
   allow_public_signups: true,
   default_trial_days: 15,
