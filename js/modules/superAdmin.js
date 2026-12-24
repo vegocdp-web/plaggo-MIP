@@ -550,31 +550,11 @@ function openInspectTenantModal(t, payments, myUserId, onDone) {
   const status = getTenantComputedStatus(t);
   const tenantPayments = (payments || []).filter((p) => p.tenant_id === t.id);
   const profiles = t.profiles || [];
-  const stats = t.stats || {};
 
   openModal({
     title: `Radiografía de Empresa — ${t.name}`,
     size: 'lg',
     bodyHtml: `
-      <div class="grid-4" style="margin-bottom:14px;">
-        <div class="kpi-card" style="padding:12px;">
-          <div class="kpi-label">Clientes</div>
-          <div class="kpi-value" style="font-size:20px;">${Number(stats.clients || 0)}</div>
-        </div>
-        <div class="kpi-card" style="padding:12px;">
-          <div class="kpi-label">Órdenes</div>
-          <div class="kpi-value" style="font-size:20px;">${Number(stats.workOrders || 0)}</div>
-        </div>
-        <div class="kpi-card" style="padding:12px;">
-          <div class="kpi-label">Certificados</div>
-          <div class="kpi-value" style="font-size:20px;">${Number(stats.certificates || 0)}</div>
-        </div>
-        <div class="kpi-card" style="padding:12px;">
-          <div class="kpi-label">Total Cobrado</div>
-          <div class="kpi-value text-ok" style="font-size:18px;">${escapeHtml(fmtAmount(t.total_paid || 0, t.currency_code || 'MXN'))}</div>
-        </div>
-      </div>
-
       <div class="card" style="padding:12px;margin-bottom:14px;background:var(--surface-alt);">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
           <div>
