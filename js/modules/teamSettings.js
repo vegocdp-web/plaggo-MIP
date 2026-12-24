@@ -28,7 +28,7 @@ function openUpgradeSeatModal(quota, _onUpgraded, limitKind = 'tech') {
     size: 'md',
     bodyHtml: `
       <div style="text-align:center;margin-bottom:12px;">
-        <span class="badge badge-warn">${icon('lock', 13)} Plan actual: ${escapeHtml(tier.label)} (${tier.unlimitedAdmins ? 'Admins ilimitados' : `${tier.maxAdmins} admins`} · ${tier.maxTechnicians} técnicos)</span>
+        <span class="badge badge-warn">${icon('lock', 13)} Plan actual: ${escapeHtml(tier.label)} (${tier.maxAdmins} admins · ${tier.maxTechnicians} técnicos · ${escapeHtml(tier.priceLabel || '')})</span>
       </div>
       <p class="text-sm text-secondary" style="margin-bottom:12px;">
         ${limitKind === 'admin'
@@ -39,7 +39,8 @@ function openUpgradeSeatModal(quota, _onUpgraded, limitKind = 'tech') {
         ${Object.values(PLAN_TIERS).map((p) => `
           <div class="card" style="padding:12px;margin-bottom:0;${p.id === tier.id ? 'border-color:var(--primary);background:var(--primary-soft);' : 'background:var(--surface-alt);'}">
             <div class="fw-700 text-sm">${escapeHtml(p.label)} ${p.id === tier.id ? '<span class="badge badge-primary" style="font-size:10px;">Actual</span>' : ''}</div>
-            <div class="text-xs text-secondary" style="margin-top:6px;">&bull; <strong>${p.unlimitedAdmins ? 'Administradores ilimitados' : `${p.maxAdmins} administradores`}</strong></div>
+            <div class="fw-700" style="font-size:16px;color:var(--primary);margin-top:4px;">${escapeHtml(p.priceLabel || '')}</div>
+            <div class="text-xs text-secondary" style="margin-top:6px;">&bull; Hasta <strong>${p.maxAdmins} administradores</strong></div>
             <div class="text-xs text-secondary">&bull; Tope de <strong>${p.maxTechnicians} técnicos</strong></div>
           </div>
         `).join('')}

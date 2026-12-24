@@ -73,6 +73,7 @@
         <a href="#demo">Demo interactiva</a>
         <a href="#funciones">Funciones</a>
         <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#planes">Planes</a>
         <a href="#acceso">Acceso de prueba</a>
         <a href="#faq">FAQ</a>
         <a href="../privacidad/">Privacidad</a>
@@ -95,6 +96,7 @@
         <a href="#demo">Demo interactiva</a>
         <a href="#funciones">Funciones</a>
         <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#planes">Planes</a>
         <a href="#acceso">Acceso de prueba</a>
         <a href="#faq">Preguntas frecuentes</a>
         <a href="../privacidad/">Privacidad y Confidencialidad</a>
@@ -867,6 +869,149 @@
       </div>
     </section>
 
+    <!-- ==================== PLANES Y PRECIOS ==================== -->
+    <style>
+      .pricing-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+        margin-top: 32px;
+      }
+      .price-card {
+        background: #ffffff;
+        border: 1.5px solid var(--hairline-strong);
+        border-radius: 22px;
+        padding: 28px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        box-shadow: var(--shadow-sm);
+        position: relative;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      .price-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-md);
+      }
+      .price-card.featured {
+        border-color: var(--cobalt);
+        box-shadow: 0 22px 48px rgba(19, 40, 201, 0.16);
+        background: linear-gradient(165deg, #ffffff 0%, #f1f5ff 100%);
+      }
+      .price-badge {
+        position: absolute;
+        top: -12px;
+        right: 20px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: var(--lime);
+        color: #0b2400;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .price-card h3 {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        margin: 0;
+        color: var(--ink);
+      }
+      .price-amount {
+        font-family: var(--font-display);
+        font-size: 2.15rem;
+        font-weight: 800;
+        line-height: 1.1;
+        color: var(--cobalt);
+        letter-spacing: -0.02em;
+      }
+      .price-amount span {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+      .price-list {
+        list-style: none;
+        margin: 4px 0 8px;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        font-size: 0.93rem;
+        color: var(--ink-2);
+        flex: 1;
+      }
+      .price-list li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .price-check {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--lime-soft);
+        color: var(--lime-deep);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      @media (max-width: 900px) {
+        .pricing-grid { grid-template-columns: 1fr; max-width: 440px; margin-inline: auto; }
+      }
+    </style>
+    <section class="section" id="planes">
+      <div class="container">
+        <div class="section-head center" data-reveal>
+          <span class="section-kicker mono">PLANES Y PRECIOS</span>
+          <h2 class="section-title">Elige el plan ideal para el tamaño de tu empresa MIP.</h2>
+          <p class="section-sub">Todos los planes incluyen la plataforma completa, Asistente MIP · IA, portal de clientes, certificados con QR y recordatorios automáticos.</p>
+        </div>
+
+        <div class="pricing-grid" data-reveal>
+          <article class="price-card">
+            <h3>Micro Empresa</h3>
+            <div class="price-amount">$1,100.00 <span>MXN / mes</span></div>
+            <ul class="price-list">
+              <li><span class="price-check">✓</span> Hasta <strong>2 administradores</strong></li>
+              <li><span class="price-check">✓</span> Hasta <strong>5 técnicos</strong> de campo</li>
+              <li><span class="price-check">✓</span> Todos los módulos incluidos</li>
+              <li><span class="price-check">✓</span> Portal de clientes y QR ilimitado</li>
+            </ul>
+            <a href="../index.html#registro" class="btn btn-ghost">Empezar prueba gratis</a>
+          </article>
+
+          <article class="price-card featured">
+            <span class="price-badge">Más popular</span>
+            <h3>Empresa Mediana</h3>
+            <div class="price-amount">$1,500.00 <span>MXN / mes</span></div>
+            <ul class="price-list">
+              <li><span class="price-check">✓</span> Hasta <strong>4 administradores</strong></li>
+              <li><span class="price-check">✓</span> Hasta <strong>10 técnicos</strong> de campo</li>
+              <li><span class="price-check">✓</span> Permisos granulares por admin</li>
+              <li><span class="price-check">✓</span> Todos los módulos y automatizaciones</li>
+            </ul>
+            <a href="../index.html#registro" class="btn btn-lime">Empezar prueba gratis</a>
+          </article>
+
+          <article class="price-card">
+            <h3>Empresa Grande</h3>
+            <div class="price-amount">$4,000.00 <span>MXN / mes</span></div>
+            <ul class="price-list">
+              <li><span class="price-check">✓</span> Hasta <strong>10 administradores</strong></li>
+              <li><span class="price-check">✓</span> Hasta <strong>20 técnicos</strong> de campo</li>
+              <li><span class="price-check">✓</span> Permisos granulares por admin</li>
+              <li><span class="price-check">✓</span> Todos los módulos y soporte prioritario</li>
+            </ul>
+            <a href="../index.html#registro" class="btn btn-ghost">Empezar prueba gratis</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== FAQ ==================== -->
     <section class="section section-tint" id="faq">
       <div class="container faq-container">
@@ -999,6 +1144,7 @@
         <a href="#demo">Demo interactiva</a>
         <a href="#funciones">Funciones</a>
         <a href="#cumplimiento">NOM-256 y LATAM</a>
+        <a href="#planes">Planes</a>
         <a href="#acceso">Acceso de prueba</a>
       </div>
 

@@ -284,7 +284,7 @@ function downloadCsv(filename, headers, rows) {
 }
 
 function openPaymentModal(tenant, tenantsList, settings, onDone) {
-  const defaultPrice = Number(tenant?.monthly_price || settings?.default_monthly_price || 499);
+  const defaultPrice = Number(tenant?.monthly_price || settings?.default_monthly_price || 1100);
   const defaultCurrency = tenant?.currency_code || settings?.default_currency || 'MXN';
 
   openModal({
@@ -443,14 +443,14 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
           <div class="form-group full">
             <label class="form-label">Categoría / Plan rápido (rellena cupos automáticamente)</label>
             <select class="select" id="sa-plan-tier-preset">
-              <option value="custom" ${Number(t.max_admins || 2) !== 2 && Number(t.max_admins || 2) !== 4 && Number(t.max_admins || 2) < 999 ? 'selected' : ''}>Personalizado</option>
-              <option value="micro" ${Number(t.max_admins || 2) === 2 && Number(t.max_technicians || 5) === 5 ? 'selected' : ''}>Micro Empresa — 2 administradores · 5 técnicos</option>
-              <option value="mediana" ${Number(t.max_admins || 2) === 4 && Number(t.max_technicians || 5) === 6 ? 'selected' : ''}>Empresa Mediana — 4 administradores · 6 técnicos</option>
-              <option value="grande" ${Number(t.max_admins || 2) >= 999 || Number(t.max_technicians || 5) >= 12 ? 'selected' : ''}>Empresa Grande — Administradores ilimitados · 12 técnicos</option>
+              <option value="custom" ${Number(t.max_admins || 2) !== 2 && Number(t.max_admins || 2) !== 4 && Number(t.max_admins || 2) !== 10 ? 'selected' : ''}>Personalizado</option>
+              <option value="micro" ${Number(t.max_admins || 2) === 2 && Number(t.max_technicians || 5) === 5 ? 'selected' : ''}>Micro Empresa — 2 admins · 5 técnicos ($1,100.00 MXN/mes)</option>
+              <option value="mediana" ${Number(t.max_admins || 2) === 4 && Number(t.max_technicians || 5) === 10 ? 'selected' : ''}>Empresa Mediana — 4 admins · 10 técnicos ($1,500.00 MXN/mes)</option>
+              <option value="grande" ${Number(t.max_admins || 2) >= 10 || Number(t.max_technicians || 5) >= 20 ? 'selected' : ''}>Empresa Grande — 10 admins · 20 técnicos ($4,000.00 MXN/mes)</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Cupo máx. administradores (999 = Ilimitados)</label>
+            <label class="form-label">Cupo máx. administradores</label>
             <input type="number" min="1" max="999" class="input" name="maxAdmins" id="sa-edit-max-admins" value="${Number(t.max_admins || 2)}">
           </div>
           <div class="form-group">
@@ -486,19 +486,23 @@ function openEditTenantModal(t, isOwnTenant, onDone) {
       lifeChk?.addEventListener('change', () => {
         if (subInp) subInp.disabled = lifeChk.checked;
       });
+      const priceInp = modalEl.querySelector('input[name="monthlyPrice"]');
       presetSel?.addEventListener('change', () => {
         const v = presetSel.value;
         if (v === 'micro') {
           if (maxAdminsInp) maxAdminsInp.value = '2';
           if (maxTechsInp) maxTechsInp.value = '5';
+          if (priceInp) priceInp.value = '1100';
           if (planNameInp) planNameInp.value = 'Micro Empresa';
         } else if (v === 'mediana') {
           if (maxAdminsInp) maxAdminsInp.value = '4';
-          if (maxTechsInp) maxTechsInp.value = '6';
+          if (maxTechsInp) maxTechsInp.value = '10';
+          if (priceInp) priceInp.value = '1500';
           if (planNameInp) planNameInp.value = 'Empresa Mediana';
         } else if (v === 'grande') {
-          if (maxAdminsInp) maxAdminsInp.value = '999';
-          if (maxTechsInp) maxTechsInp.value = '12';
+          if (maxAdminsInp) maxAdminsInp.value = '10';
+          if (maxTechsInp) maxTechsInp.value = '20';
+          if (priceInp) priceInp.value = '4000';
           if (planNameInp) planNameInp.value = 'Empresa Grande';
         }
       });
@@ -660,7 +664,7 @@ function openInspectTenantModal(t, payments, myUserId, onDone) {
 function openSendClientEmailModal(t, settings) {
   const contact = getPrimaryContact(t);
   const status = getTenantComputedStatus(t);
-  const priceStr = fmtAmount(t.monthly_price || settings?.default_monthly_price || 499, t.currency_code || settings?.default_currency || 'MXN');
+  const priceStr = fmtAmount(t.monthly_price || settings?.default_monthly_price || 1100, t.currency_code || settings?.default_currency || 'MXN');
   const payLinkLine = settings?.payment_link_url ? `\nEnlace directo de pago: ${settings.payment_link_url}` : '';
   const payInstrLine = settings?.payment_instructions ? `\nDatos para transferencia:\n${settings.payment_instructions}` : '';
 
@@ -1265,7 +1269,7 @@ function drawSuperAdmin(container) {
               </div>
               <div class="form-group full">
                 <label class="form-label">Precio mensual estándar</label>
-                <input type="number" step="0.01" min="0" class="input" name="default_monthly_price" value="${Number(settings.default_monthly_price || 499)}">
+                <input type="number" step="0.01" min="0" class="input" name="default_monthly_price" value="${Number(settings.default_monthly_price || 1100)}">
               </div>
             </div>
           </div>
@@ -1557,7 +1561,7 @@ function drawSuperAdmin(container) {
     const payload = {
       allow_public_signups: form.querySelector('[name="allow_public_signups"]')?.checked ?? true,
       default_trial_days: Number(fd.get('default_trial_days') || 15),
-      default_monthly_price: Number(fd.get('default_monthly_price') || 499),
+      default_monthly_price: Number(fd.get('default_monthly_price') || 1100),
       default_currency: String(fd.get('default_currency') || 'MXN'),
       support_whatsapp: String(fd.get('support_whatsapp') || ''),
       support_email: String(fd.get('support_email') || ''),

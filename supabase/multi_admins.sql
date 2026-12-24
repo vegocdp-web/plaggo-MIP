@@ -1,9 +1,9 @@
 -- ============================================================================
 -- Plaggo MIP — Múltiples Administradores, Permisos Granulares y Planes
 -- Categorías:
---   - Micro Empresa   : 2 administradores | 5 técnicos (default)
---   - Empresa Mediana : 4 administradores | 6 técnicos
---   - Empresa Grande  : Administradores ilimitados (999) | 12 técnicos
+--   - Micro Empresa   : 2 administradores | 5 técnicos  | $1,100.00 MXN/mes (default)
+--   - Empresa Mediana : 4 administradores | 10 técnicos | $1,500.00 MXN/mes
+--   - Empresa Grande  : 10 administradores | 20 técnicos | $4,000.00 MXN/mes
 --
 -- Ejecuta este script completo en: Supabase Dashboard -> SQL Editor -> New query
 -- Es 100% idempotente (seguro volver a ejecutarlo).
@@ -327,7 +327,7 @@ begin
   end if;
 
   select * into v_tenant from public.tenants where id = v_tid;
-  v_is_unlimited := coalesce(v_tenant.plan_tier, 'micro') = 'grande' or coalesce(v_tenant.max_admins, 2) >= 999;
+  v_is_unlimited := coalesce(v_tenant.max_admins, 2) >= 999;
 
   select count(*) into v_active_count
   from public.profiles
@@ -445,7 +445,7 @@ begin
 
   if p_active = true and v_target.active = false then
     select * into v_tenant from public.tenants where id = v_tid;
-    v_is_unlimited := coalesce(v_tenant.plan_tier, 'micro') = 'grande' or coalesce(v_tenant.max_admins, 2) >= 999;
+    v_is_unlimited := coalesce(v_tenant.max_admins, 2) >= 999;
     select count(*) into v_active_count
     from public.profiles
     where tenant_id = v_tid and role = 'admin' and active = true;
@@ -574,9 +574,9 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if coalesce(new.max_admins, 2) >= 999 or coalesce(new.max_technicians, 5) >= 12 or coalesce(new.plan_name, '') ilike '%grande%' then
+  if coalesce(new.max_admins, 2) >= 10 or coalesce(new.max_technicians, 5) >= 20 or coalesce(new.plan_name, '') ilike '%grande%' then
     new.plan_tier := 'grande';
-  elsif coalesce(new.max_admins, 2) >= 4 or coalesce(new.max_technicians, 5) >= 6 or coalesce(new.plan_name, '') ilike '%mediana%' then
+  elsif coalesce(new.max_admins, 2) >= 4 or coalesce(new.max_technicians, 5) >= 10 or coalesce(new.plan_name, '') ilike '%mediana%' then
     new.plan_tier := 'mediana';
   else
     new.plan_tier := 'micro';

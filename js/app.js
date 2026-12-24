@@ -93,7 +93,7 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
     showToast('Inicia sesión en la nube (https://plaggo.app) para enviar tu comprobante.', 'warn');
     return;
   }
-  const defaultAmount = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 499);
+  const defaultAmount = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 1100);
   const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
   const payInstructions = String(platformSettings.payment_instructions || '').trim();
   const supportEmail = platformSettings.support_email || 'soporte@plaggo.app';

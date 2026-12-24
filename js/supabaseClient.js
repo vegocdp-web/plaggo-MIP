@@ -71,7 +71,7 @@ export async function signOutCloud() {
 export const DEFAULT_PLATFORM_SETTINGS = {
   allow_public_signups: true,
   default_trial_days: 15,
-  default_monthly_price: 499,
+  default_monthly_price: 1100,
   default_currency: 'MXN',
   support_whatsapp: '522297721891',
   support_email: 'vegocdp@gmail.com',

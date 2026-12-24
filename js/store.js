@@ -20,9 +20,9 @@ import {
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
 
 export const PLAN_TIERS = {
-  micro:   { id: 'micro',   label: 'Micro Empresa',   maxAdmins: 2,   maxTechnicians: 5,  unlimitedAdmins: false },
-  mediana: { id: 'mediana', label: 'Empresa Mediana', maxAdmins: 4,   maxTechnicians: 6,  unlimitedAdmins: false },
-  grande:  { id: 'grande',  label: 'Empresa Grande',  maxAdmins: 999, maxTechnicians: 12, unlimitedAdmins: true }
+  micro:   { id: 'micro',   label: 'Micro Empresa',   maxAdmins: 2,  maxTechnicians: 5,  monthlyPrice: 1100, priceLabel: '$1,100.00 MXN/mes', unlimitedAdmins: false },
+  mediana: { id: 'mediana', label: 'Empresa Mediana', maxAdmins: 4,  maxTechnicians: 10, monthlyPrice: 1500, priceLabel: '$1,500.00 MXN/mes', unlimitedAdmins: false },
+  grande:  { id: 'grande',  label: 'Empresa Grande',  maxAdmins: 10, maxTechnicians: 20, monthlyPrice: 4000, priceLabel: '$4,000.00 MXN/mes', unlimitedAdmins: false }
 };
 
 export const ALL_ADMIN_MODULES = [
@@ -77,8 +77,8 @@ export function resolvePlanTier({ planTier = '', planName = '', maxAdmins = 2, m
   const tierKey = String(planTier || '').toLowerCase();
   if (PLAN_TIERS[tierKey]) return PLAN_TIERS[tierKey];
   const name = String(planName || '').toLowerCase();
-  if (Number(maxAdmins) >= 999 || Number(maxTechnicians) >= 12 || name.includes('grande')) return PLAN_TIERS.grande;
-  if (Number(maxAdmins) >= 4 || Number(maxTechnicians) >= 6 || name.includes('mediana')) return PLAN_TIERS.mediana;
+  if (Number(maxAdmins) >= 10 || Number(maxTechnicians) >= 20 || name.includes('grande')) return PLAN_TIERS.grande;
+  if (Number(maxAdmins) >= 4 || Number(maxTechnicians) >= 10 || name.includes('mediana')) return PLAN_TIERS.mediana;
   return PLAN_TIERS.micro;
 }
 
