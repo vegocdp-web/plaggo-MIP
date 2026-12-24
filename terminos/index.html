@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f9fe">
+  <meta name="robots" content="index, follow">
+  <title>Términos y Condiciones de Uso y Suscripción — plaggo.app</title>
+  <meta name="description" content="Términos y Condiciones de Uso y Suscripción de plaggo.app: planes mensuales ($1,100, $1,500 y $4,000 MXN), prueba gratuita de 15 días, cancelación, propiedad intelectual y limitación de responsabilidad.">
+  <link rel="canonical" href="https://plaggo.app/terminos/">
+  <link rel="icon" href="../assets/plaggo-mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/plaggo-mark.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../conocenos/styles.css?v=6">
+
+  <style>
+    .priv-hero {
+      padding: calc(var(--nav-h) + 52px) 0 40px;
+      background:
+        radial-gradient(900px 420px at 85% 0%, rgba(95, 214, 0, 0.14), transparent 60%),
+        radial-gradient(800px 420px at 10% 10%, rgba(42, 70, 255, 0.14), transparent 60%),
+        var(--bg-page);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .priv-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--cobalt-soft);
+      border: 1px solid var(--hairline-strong);
+      color: var(--cobalt);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .priv-badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lime);
+      box-shadow: 0 0 0 3px rgba(95, 214, 0, 0.22);
+    }
+    .priv-hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3.8vw, 2.85rem);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin: 0 0 14px;
+      color: var(--ink);
+      max-width: 900px;
+    }
+    .priv-hero p {
+      max-width: 780px;
+      font-size: 1.02rem;
+      color: var(--ink-2);
+      margin: 0;
+    }
+    .priv-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 22px;
+      margin-top: 20px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+    .priv-meta strong { color: var(--ink); }
+
+    .priv-layout {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      padding: 40px 0 72px;
+      align-items: start;
+    }
+    .priv-toc {
+      position: sticky;
+      top: calc(var(--nav-h) + 20px);
+      background: var(--glass-strong);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow-xs);
+    }
+    .priv-toc h3 {
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cobalt);
+      margin: 0 0 10px;
+    }
+    .priv-toc a {
+      display: block;
+      padding: 6.5px 10px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      color: var(--ink-2);
+      line-height: 1.35;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .priv-toc a:hover {
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+    }
+
+    .priv-content {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .priv-card {
+      background: #ffffff;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      box-shadow: var(--shadow-xs);
+      scroll-margin-top: calc(var(--nav-h) + 20px);
+    }
+    .priv-card.highlight {
+      background: linear-gradient(145deg, rgba(19, 40, 201, 0.04) 0%, rgba(95, 214, 0, 0.06) 100%);
+      border-color: var(--hairline-strong);
+    }
+    .priv-card-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .priv-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--cobalt);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 700;
+      font-family: var(--font-display);
+      flex-shrink: 0;
+    }
+    .priv-num.lime {
+      background: var(--lime);
+      color: #0b2400;
+    }
+    .priv-card h2 {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      line-height: 1.25;
+      margin: 0;
+      color: var(--ink);
+    }
+    .priv-card p {
+      margin: 0 0 10px;
+      color: var(--ink-2);
+      font-size: 0.96rem;
+    }
+    .priv-card p:last-child { margin-bottom: 0; }
+    .priv-list {
+      margin: 8px 0 10px;
+      padding-left: 20px;
+      color: var(--ink-2);
+      font-size: 0.95rem;
+    }
+    .priv-list:last-child { margin-bottom: 0; }
+    .priv-list li { margin-bottom: 8px; }
+    .priv-list li:last-child { margin-bottom: 0; }
+
+    .priv-plans-mini {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .priv-plan-chip {
+      background: #ffffff;
+      border: 1.5px solid var(--hairline-strong);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .priv-plan-chip strong {
+      display: block;
+      font-size: 0.88rem;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+    .priv-plan-chip span {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--cobalt);
+    }
+
+    .priv-contact-box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 24px 28px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(135deg, #0f27d4 0%, #2a46ff 100%);
+      color: #ffffff;
+      border-top: 4px solid var(--lime);
+      box-shadow: var(--shadow-md);
+    }
+    .priv-contact-box h2 {
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      margin: 0 0 5px;
+      color: #ffffff;
+    }
+    .priv-contact-box p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 0.93rem;
+    }
+    .priv-contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .priv-mail-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      background: #ffffff;
+      color: var(--cobalt);
+      transition: transform 0.16s ease;
+    }
+    .priv-mail-pill.lime {
+      background: var(--lime);
+      color: #0b2400;
+    }
+    .priv-mail-pill:hover { transform: translateY(-1px); }
+
+    @media (max-width: 900px) {
+      .priv-layout {
+        grid-template-columns: 1fr;
+        padding-top: 24px;
+      }
+      .priv-toc { position: static; }
+      .priv-plans-mini { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .priv-card { padding: 20px 18px; }
+      .priv-contact-box { padding: 20px 18px; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ==================== NAVBAR ==================== -->
+  <header class="navbar scrolled" id="navbar">
+    <div class="container nav-inner">
+      <a href="../conocenos/" class="brand" aria-label="Plaggo MIP - Conócenos">
+        <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-logo" width="142" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="../conocenos/#demo">Demo interactiva</a>
+        <a href="../conocenos/#funciones">Funciones</a>
+        <a href="../conocenos/#planes">Planes</a>
+        <a href="../privacidad/">Privacidad</a>
+        <a href="./" style="color:var(--cobalt);font-weight:700;">Términos</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="../index.html#login" class="btn btn-ghost btn-sm">Ingreso de usuarios</a>
+        <a href="../index.html#registro" class="btn btn-lime btn-sm">
+          <span>Prueba gratis</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="priv-hero">
+    <div class="container">
+      <div class="priv-badge"><span class="priv-badge-dot"></span> Términos y Suscripción</div>
+      <h1>Términos y Condiciones de Uso y Suscripción — plaggo.app</h1>
+      <p>
+        Al crear una cuenta, iniciar una prueba gratuita o utilizar la plataforma <strong>plaggo.app</strong>,
+        la empresa o persona usuaria (<strong>EL CLIENTE</strong>) acepta quedar obligada por los presentes Términos
+        y Condiciones, junto con el <a href="../privacidad/" style="color:var(--cobalt);font-weight:600;">Centro Legal: Protección de Datos, Confidencialidad y Muralla Comercial</a>
+        disponible en <a href="../privacidad/" style="color:var(--cobalt);font-weight:600;">plaggo.app/privacidad</a>.
+      </p>
+      <div class="priv-meta">
+        <span><strong>Última actualización:</strong> diciembre de 2026</span>
+        <span><strong>Titular y operador:</strong> Javier Vega Mora / plaggo.app</span>
+        <span><strong>Contacto:</strong> <a href="mailto:privacidad@plaggo.app" style="color:var(--cobalt);font-weight:700;">privacidad@plaggo.app</a></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CONTENIDO ==================== -->
+  <main class="container priv-layout">
+    <aside class="priv-toc" aria-label="Índice de Términos y Condiciones">
+      <h3>Contenido</h3>
+      <a href="#objeto">1. Objeto del servicio</a>
+      <a href="#registro">2. Registro y accesos</a>
+      <a href="#prueba">3. Prueba gratuita de 15 días</a>
+      <a href="#planes">4. Planes, pagos y facturación</a>
+      <a href="#cancelacion">5. Cancelación y exportación</a>
+      <a href="#propiedad">6. Propiedad intelectual</a>
+      <a href="#responsabilidad">7. Limitación de responsabilidad</a>
+      <a href="#datos">8. Protección de datos</a>
+      <a href="#modificaciones">9. Modificaciones y jurisdicción</a>
+    </aside>
+
+    <div class="priv-content">
+      <section class="priv-card" id="objeto">
+        <div class="priv-card-head">
+          <span class="priv-num">1</span>
+          <h2>Objeto del Servicio</h2>
+        </div>
+        <p>
+          <strong>plaggo.app</strong> es una plataforma de software como servicio (SaaS) en la nube diseñada para la
+          gestión operativa, administrativa y documental de empresas de control de plagas urbanas y saneamiento
+          ambiental (cotizaciones, órdenes de trabajo, reportes técnicos, constancias o certificados como NOM-256 y
+          módulos complementarios).
+        </p>
+      </section>
+
+      <section class="priv-card" id="registro">
+        <div class="priv-card-head">
+          <span class="priv-num">2</span>
+          <h2>Registro de Cuenta y Responsabilidad de Accesos</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>EL CLIENTE</strong> es responsable de proporcionar datos verídicos al registrarse y de mantener bajo resguardo las credenciales de sus administradores y técnicos.</li>
+          <li>Cada cuenta corresponde a una única organización (<em>tenant</em>). No está permitido compartir licencias entre empresas distintas ni revender o sublicenciar el acceso a <strong>plaggo.app</strong> sin autorización escrita de Javier Vega Mora / plaggo.app.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="prueba">
+        <div class="priv-card-head">
+          <span class="priv-num lime">3</span>
+          <h2>Prueba Gratuita de 15 Días</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>plaggo.app</strong> ofrece un periodo de prueba gratuito de <strong>15 (quince) días naturales</strong> para evaluar la plataforma.</li>
+          <li>Al finalizar el periodo de prueba, <strong>EL CLIENTE</strong> deberá seleccionar y pagar el plan vigente para continuar operando de forma regular. Si no se activa una suscripción de pago, la cuenta pasará a estado suspendido o de solo lectura para exportación, conforme al plazo de retención establecido en la sección de Cancelación.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card highlight" id="planes">
+        <div class="priv-card-head">
+          <span class="priv-num lime">4</span>
+          <h2>Planes, Suscripción, Pagos y Facturación</h2>
+        </div>
+        <p><strong>Tarifas mensuales vigentes:</strong> El acceso comercial a <strong>plaggo.app</strong> se ofrece bajo modalidad de suscripción mensual de acuerdo con el tamaño y capacidad contratada:</p>
+        <div class="priv-plans-mini">
+          <div class="priv-plan-chip">
+            <strong>Plan Micro empresa</strong>
+            <span>$1,100.00 MXN/mes</span>
+          </div>
+          <div class="priv-plan-chip">
+            <strong>Plan Empresa mediana</strong>
+            <span>$1,500.00 MXN/mes</span>
+          </div>
+          <div class="priv-plan-chip">
+            <strong>Plan Empresa grande</strong>
+            <span>$4,000.00 MXN/mes</span>
+          </div>
+        </div>
+        <p>
+          (Precios expresados en pesos mexicanos; en caso de aplicar fuera de México se cobrará el equivalente
+          correspondiente según el país y moneda, más los impuestos aplicables). Cualquier cambio de tarifa se
+          notificará con al menos <strong>30 días naturales</strong> de anticipación antes del siguiente ciclo de
+          renovación.
+        </p>
+        <ul class="priv-list">
+          <li><strong>Límite y usuarios adicionales:</strong> Cada plan incluye los accesos y capacidades mostrados al momento de la contratación. Los usuarios o bloques adicionales se cobrarán conforme a la tarifa vigente del portal.</li>
+          <li><strong>Falta de pago:</strong> Si un pago no se procesa o vence sin renovarse, <strong>plaggo.app</strong> podrá suspender temporalmente el acceso operativo hasta la regularización del saldo, sin que ello implique la eliminación inmediata de la información durante el periodo de gracia de exportación.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="cancelacion">
+        <div class="priv-card-head">
+          <span class="priv-num">5</span>
+          <h2>Cancelación, Exportación y Eliminación de Datos</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>EL CLIENTE</strong> puede cancelar su suscripción en cualquier momento desde su cuenta o solicitándolo al correo de contacto antes del siguiente corte de facturación. La cancelación detiene cobros futuros, pero los periodos ya iniciados o pagados no suelen ser reembolsables salvo obligación legal aplicable.</li>
+          <li>Al terminar la suscripción, <strong>EL CLIENTE</strong> contará con <strong>30 días naturales</strong> para exportar sus bases de datos, reportes y certificados en formatos estándar. Transcurrido ese plazo, <strong>plaggo.app</strong> podrá bloquear y eliminar de forma segura la información en sus servidores activos, salvo aquella que deba conservarse por obligación legal o en respaldos cifrados automáticos sujetos a sobrescritura periódica.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="propiedad">
+        <div class="priv-card-head">
+          <span class="priv-num">6</span>
+          <h2>Propiedad Intelectual y Uso Aceptable</h2>
+        </div>
+        <ul class="priv-list">
+          <li>El código fuente, diseño, arquitectura, logotipos, marca <strong>plaggo.app</strong>, interfaces y contenidos propios de la plataforma son propiedad exclusiva de <strong>Javier Vega Mora</strong>.</li>
+          <li><strong>EL CLIENTE</strong> se compromete a no realizar ingeniería inversa, extraer código, eludir controles de seguridad, realizar pruebas de intrusión sin permiso, ni utilizar la plataforma para fines ilícitos o para almacenar contenido que infrinja derechos de terceros.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="responsabilidad">
+        <div class="priv-card-head">
+          <span class="priv-num">7</span>
+          <h2>Limitación de Responsabilidad y Asistente de IA</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>Responsabilidad operativa y sanitaria:</strong> <strong>plaggo.app</strong> es una herramienta tecnológica de apoyo administrativo. Las orientaciones o sugerencias del asistente de inteligencia artificial no sustituyen la etiqueta oficial del producto plaguicida (registro sanitario / RSCO o equivalente local), la normativa sanitaria vigente ni el criterio técnico del Responsable Sanitario. EL CLIENTE asume la responsabilidad exclusiva sobre sus dosificaciones, aplicaciones en campo y cumplimiento regulatorio.</li>
+          <li><strong>Disponibilidad del servicio:</strong> <strong>plaggo.app</strong> realiza esfuerzos razonables para mantener la plataforma operativa y segura, pero no garantiza operación ininterrumpida ante mantenimientos programados, fallas de proveedores de internet, infraestructura en la nube o causas de fuerza mayor.</li>
+          <li><strong>Límite económico:</strong> En la medida permitida por la ley aplicable, la responsabilidad máxima acumulada de Javier Vega Mora / plaggo.app por cualquier reclamación directa derivada del uso de la plataforma no excederá el monto efectivamente pagado por EL CLIENTE durante los últimos <strong>3 (tres) meses</strong> previos al hecho que originó el reclamo.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="datos">
+        <div class="priv-card-head">
+          <span class="priv-num">8</span>
+          <h2>Protección de Datos y Muralla Comercial</h2>
+        </div>
+        <p>
+          El tratamiento de datos personales, el rol de Encargado frente a los clientes finales de EL CLIENTE, la
+          prohibición de entrenamiento de IA y la muralla comercial de no captación se rigen íntegramente por lo
+          dispuesto en el <a href="../privacidad/" style="color:var(--cobalt);font-weight:600;">Centro Legal: Protección de Datos, Confidencialidad y Muralla Comercial de plaggo.app</a>.
+        </p>
+      </section>
+
+      <section class="priv-card" id="modificaciones">
+        <div class="priv-card-head">
+          <span class="priv-num">9</span>
+          <h2>Modificaciones, Ley Aplicable y Jurisdicción</h2>
+        </div>
+        <p>
+          <strong>Javier Vega Mora / plaggo.app</strong> podrá actualizar estos Términos cuando incorpore nuevas
+          funciones o por cambios regulatorios, notificando a los administradores para su nueva aceptación digital cuando
+          los cambios sean sustanciales. Para la interpretación y cumplimiento de estos Términos, las partes se someten
+          a las leyes aplicables en los Estados Unidos Mexicanos y, en caso de controversia no resuelta de forma
+          directa, a los tribunales competentes correspondientes, salvo que la normativa de protección al consumidor o
+          de la jurisdicción aplicable disponga otra cosa.
+        </p>
+      </section>
+
+      <section class="priv-contact-box" id="contacto">
+        <div>
+          <h2>Contacto Legal y de Suscripciones</h2>
+          <p><strong>Javier Vega Mora / plaggo.app</strong> · Atención directa por correo oficial.</p>
+        </div>
+        <div class="priv-contact-actions">
+          <a href="mailto:privacidad@plaggo.app" class="priv-mail-pill lime">privacidad@plaggo.app</a>
+          <a href="mailto:soporte@plaggo.app" class="priv-mail-pill">soporte@plaggo.app</a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a href="../conocenos/" class="brand" aria-label="Plaggo MIP">
+          <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-logo" width="142" height="36">
+        </a>
+        <p>El cerebro digital de tu empresa MIP.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Producto</h4>
+        <a href="../conocenos/#demo">Demo interactiva</a>
+        <a href="../conocenos/#funciones">Funciones</a>
+        <a href="../conocenos/#planes">Planes</a>
+        <a href="../conocenos/#faq">Preguntas frecuentes</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Legal y Acceso</h4>
+        <a href="../privacidad/">Privacidad y Confidencialidad</a>
+        <a href="./">Términos y Condiciones</a>
+        <a href="../index.html#login">Ingreso de usuarios</a>
+        <a href="../index.html#registro">Crear cuenta gratis</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contacto</h4>
+        <a href="https://wa.me/522297721891" target="_blank" rel="noopener noreferrer">WhatsApp: +52 229 772 1891</a>
+        <a href="mailto:soporte@plaggo.app">soporte@plaggo.app</a>
+        <a href="mailto:privacidad@plaggo.app">privacidad@plaggo.app</a>
+        <span class="footer-domain mono">plaggo.app</span>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <span>© 2026 Plaggo MIP. Todos los derechos reservados.</span>
+      <span>Hecho para profesionales del Manejo Integrado de Plagas.</span>
+    </div>
+  </footer>
+</body>
+</html>
