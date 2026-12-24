@@ -164,8 +164,11 @@ begin
     'order', jsonb_build_object(
       'folio', coalesce(v_wo ->> 'folio', 'OT'),
       'serviceType', coalesce(v_wo ->> 'serviceType', 'Servicio de Control de Plagas'),
-      'scheduledDate', coalesce(v_wo ->> 'scheduledDate', ''),
-      'scheduledTime', coalesce(v_wo ->> 'scheduledTime', ''),
+      'scheduledDate', coalesce(nullif(v_wo ->> 'scheduledDate', ''), left(coalesce(v_wo ->> 'scheduledAt', ''), 10)),
+      'scheduledTime', coalesce(
+        nullif(v_wo ->> 'scheduledTime', ''),
+        case when coalesce(v_wo ->> 'scheduledAt', '') like '%T%' then substring(v_wo ->> 'scheduledAt' from 12 for 5) else '' end
+      ),
       'technicianName', coalesce(v_tech_name, ''),
       'clientName', coalesce(v_client ->> 'businessName', 'Cliente'),
       'branchName', coalesce(v_branch ->> 'name', ''),

@@ -133,7 +133,8 @@ Deno.serve(async (req) => {
       const companyPhone = String(company.phone || '').trim();
 
       for (const wo of workOrders) {
-        const scheduledDate = String(wo.scheduledDate || '').slice(0, 10);
+        const rawScheduled = String(wo.scheduledAt || wo.scheduledDate || '').trim();
+        const scheduledDate = rawScheduled.slice(0, 10);
         if (scheduledDate !== checkDate) continue;
         scanned += 1;
 
@@ -201,7 +202,7 @@ Deno.serve(async (req) => {
         const branchName = String(branch?.name || '');
         const folio = String(wo.folio || 'OT');
         const serviceType = String(wo.serviceType || 'Servicio de Control de Plagas');
-        const timeStr = String(wo.scheduledTime || '').trim();
+        const timeStr = String(wo.scheduledTime || (rawScheduled.includes('T') ? rawScheduled.slice(11, 16) : '')).trim();
         const dateStr = formatReadableDate(scheduledDate);
 
         const subject = `Recordatorio de servicio mañana (${dateStr}${timeStr ? ` · ${timeStr}` : ''}) — ${companyName}`;
