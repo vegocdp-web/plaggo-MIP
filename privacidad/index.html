@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f9fe">
+  <meta name="robots" content="index, follow">
+  <title>Centro Legal: Protección de Datos, Confidencialidad y Muralla Comercial — plaggo.app</title>
+  <meta name="description" content="Centro Legal de plaggo.app: protección de datos personales (LFPDPPP), propiedad íntegra de los datos, prohibición de entrenamiento de IA, muralla comercial de 5 años, aislamiento multi-tenant y derechos ARCO.">
+  <link rel="canonical" href="https://plaggo.app/privacidad/">
+  <link rel="icon" href="../assets/plaggo-mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/plaggo-mark.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../conocenos/styles.css?v=6">
+
+  <style>
+    .priv-hero {
+      padding: calc(var(--nav-h) + 52px) 0 40px;
+      background:
+        radial-gradient(900px 420px at 85% 0%, rgba(95, 214, 0, 0.14), transparent 60%),
+        radial-gradient(800px 420px at 10% 10%, rgba(42, 70, 255, 0.14), transparent 60%),
+        var(--bg-page);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .priv-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--cobalt-soft);
+      border: 1px solid var(--hairline-strong);
+      color: var(--cobalt);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .priv-badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lime);
+      box-shadow: 0 0 0 3px rgba(95, 214, 0, 0.22);
+    }
+    .priv-hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3.8vw, 2.85rem);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin: 0 0 14px;
+      color: var(--ink);
+      max-width: 900px;
+    }
+    .priv-hero p {
+      max-width: 780px;
+      font-size: 1.02rem;
+      color: var(--ink-2);
+      margin: 0;
+    }
+    .priv-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 22px;
+      margin-top: 20px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+    .priv-meta strong { color: var(--ink); }
+
+    .priv-layout {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      padding: 40px 0 72px;
+      align-items: start;
+    }
+    .priv-toc {
+      position: sticky;
+      top: calc(var(--nav-h) + 20px);
+      background: var(--glass-strong);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow-xs);
+    }
+    .priv-toc h3 {
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cobalt);
+      margin: 0 0 10px;
+    }
+    .priv-toc a {
+      display: block;
+      padding: 6.5px 10px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      color: var(--ink-2);
+      line-height: 1.35;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .priv-toc a:hover {
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+    }
+
+    .priv-content {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .priv-card {
+      background: #ffffff;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      box-shadow: var(--shadow-xs);
+      scroll-margin-top: calc(var(--nav-h) + 20px);
+    }
+    .priv-card.highlight {
+      background: linear-gradient(145deg, rgba(19, 40, 201, 0.04) 0%, rgba(95, 214, 0, 0.06) 100%);
+      border-color: var(--hairline-strong);
+    }
+    .priv-card-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .priv-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--cobalt);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 700;
+      font-family: var(--font-display);
+      flex-shrink: 0;
+    }
+    .priv-num.lime {
+      background: var(--lime);
+      color: #0b2400;
+    }
+    .priv-card h2 {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      line-height: 1.25;
+      margin: 0;
+      color: var(--ink);
+    }
+    .priv-card p {
+      margin: 0 0 10px;
+      color: var(--ink-2);
+      font-size: 0.96rem;
+    }
+    .priv-card p:last-child { margin-bottom: 0; }
+    .priv-list {
+      margin: 8px 0 10px;
+      padding-left: 20px;
+      color: var(--ink-2);
+      font-size: 0.95rem;
+    }
+    .priv-list:last-child { margin-bottom: 0; }
+    .priv-list li { margin-bottom: 8px; }
+    .priv-list li:last-child { margin-bottom: 0; }
+
+    .priv-contact-box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 24px 28px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(135deg, #0f27d4 0%, #2a46ff 100%);
+      color: #ffffff;
+      border-top: 4px solid var(--lime);
+      box-shadow: var(--shadow-md);
+    }
+    .priv-contact-box h2 {
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      margin: 0 0 5px;
+      color: #ffffff;
+    }
+    .priv-contact-box p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 0.93rem;
+    }
+    .priv-contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .priv-mail-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      background: #ffffff;
+      color: var(--cobalt);
+      transition: transform 0.16s ease;
+    }
+    .priv-mail-pill.lime {
+      background: var(--lime);
+      color: #0b2400;
+    }
+    .priv-mail-pill:hover { transform: translateY(-1px); }
+
+    @media (max-width: 900px) {
+      .priv-layout {
+        grid-template-columns: 1fr;
+        padding-top: 24px;
+      }
+      .priv-toc { position: static; }
+    }
+    @media (max-width: 600px) {
+      .priv-card { padding: 20px 18px; }
+      .priv-contact-box { padding: 20px 18px; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ==================== NAVBAR ==================== -->
+  <header class="navbar scrolled" id="navbar">
+    <div class="container nav-inner">
+      <a href="../conocenos/" class="brand" aria-label="Plaggo MIP - Conócenos">
+        <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-logo" width="142" height="36">
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="../conocenos/#demo">Demo interactiva</a>
+        <a href="../conocenos/#funciones">Funciones</a>
+        <a href="../conocenos/#cumplimiento">NOM-256 y LATAM</a>
+        <a href="./" style="color:var(--cobalt);font-weight:700;">Privacidad</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="../index.html#login" class="btn btn-ghost btn-sm">Ingreso de usuarios</a>
+        <a href="../index.html#registro" class="btn btn-lime btn-sm">
+          <span>Prueba gratis</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="priv-hero">
+    <div class="container">
+      <div class="priv-badge"><span class="priv-badge-dot"></span> Centro Legal y Confidencialidad</div>
+      <h1>Centro Legal: Protección de Datos, Confidencialidad y Muralla Comercial de plaggo.app</h1>
+      <p>
+        En <strong>plaggo.app</strong> entendemos que la información operativa, sanitaria y comercial de una empresa
+        de control de plagas es su activo más valioso. Este documento explica de forma transparente cómo se recopila,
+        protege, aísla y trata la información de los visitantes del sitio web y de las empresas usuarias (sus
+        administradores, técnicos y clientes finales).
+      </p>
+      <div class="priv-meta">
+        <span><strong>Última actualización:</strong> diciembre de 2026</span>
+        <span><strong>Titular y operador de la plataforma:</strong> Javier Vega Mora / plaggo.app</span>
+        <span><strong>Contacto para privacidad, derechos ARCO y soporte legal:</strong> <a href="mailto:privacidad@plaggo.app" style="color:var(--cobalt);font-weight:700;">privacidad@plaggo.app</a></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CONTENIDO ==================== -->
+  <main class="container priv-layout">
+    <aside class="priv-toc" aria-label="Índice del Centro Legal">
+      <h3>Contenido</h3>
+      <a href="#roles">1. Roles y alcance del tratamiento</a>
+      <a href="#propiedad">2. Propiedad de datos e IA</a>
+      <a href="#muralla">3. Confidencialidad y muralla comercial</a>
+      <a href="#seguridad">4. Aislamiento técnico y seguridad</a>
+      <a href="#subencargados">5. Subencargados y transferencias</a>
+      <a href="#cookies">6. Cookies y navegación</a>
+      <a href="#incidentes">7. Notificación de incidentes (72 h)</a>
+      <a href="#arco">8. Derechos ARCO y exportación</a>
+      <a href="#asistente">9. Aviso sobre Asistente de IA</a>
+      <a href="#cambios">10. Cambios a este documento</a>
+    </aside>
+
+    <div class="priv-content">
+      <section class="priv-card" id="roles">
+        <div class="priv-card-head">
+          <span class="priv-num">1</span>
+          <h2>Roles y Alcance del Tratamiento de Datos</h2>
+        </div>
+        <p>
+          Para cumplir con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares vigente en
+          México (LFPDPPP) y los principios internacionales de protección de datos aplicables en Latinoamérica,
+          <strong>Javier Vega Mora / plaggo.app</strong> actúa bajo dos roles claramente diferenciados:
+        </p>
+        <ul class="priv-list">
+          <li><strong>Como Responsable del Tratamiento (visitantes y titulares de cuentas SaaS):</strong> Respecto de los datos de contacto, registro, facturación, navegación y soporte que nos proporcionan directamente quienes visitan el portal o crean una cuenta en plaggo.app (por ejemplo: nombre, correo electrónico, teléfono, RFC o identificación fiscal y datos de suscripción).</li>
+          <li><strong>Como Encargado del Tratamiento (datos operativos de terceros):</strong> Respecto de toda la información que cada empresa de control de plagas (<strong>EL CLIENTE</strong>) carga, genera o administra dentro de su espacio de trabajo en plaggo.app —incluyendo padrones de clientes, nombres, domicilios, contactos, cotizaciones, órdenes de trabajo, certificados o constancias sanitarias (como NOM-256, Distintivo H u otras normas aplicables), reportes fotográficos, coordenadas GPS, firmas digitales y bitácoras de auditoría—.</li>
+        </ul>
+        <p>
+          En este caso, <strong>EL CLIENTE</strong> es el único Responsable frente a sus clientes finales, y
+          <strong>plaggo.app</strong> actúa exclusivamente como Encargado, procesando dichos datos bajo sus
+          instrucciones y únicamente para habilitar las funcionalidades contratadas.
+        </p>
+      </section>
+
+      <section class="priv-card highlight" id="propiedad">
+        <div class="priv-card-head">
+          <span class="priv-num lime">2</span>
+          <h2>Propiedad de los Datos y Prohibición de Uso Comercial o Entrenamiento de IA</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>Propiedad íntegra del Cliente:</strong> Cada empresa conserva en todo momento la titularidad y propiedad total de sus bases de datos, clientes, historial operativo, reportes fotográficos y documentos generados en plaggo.app.</li>
+          <li><strong>Sin venta ni comercialización:</strong> Javier Vega Mora / plaggo.app no vende, alquila, cede ni comercializa listas de clientes, contactos, precios, rutas ni documentación de sus usuarios bajo ninguna circunstancia.</li>
+          <li><strong>Prohibición de entrenamiento de IA:</strong> Los datos, reportes, fotografías, certificados o consultas operativas alojadas en la cuenta de EL CLIENTE no se utilizan para entrenar, ajustar o mejorar modelos propios o de terceros de inteligencia artificial, ni para alimentar directorios compartidos o estudios de mercado que identifiquen a EL CLIENTE o a sus usuarios finales.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card highlight" id="muralla">
+        <div class="priv-card-head">
+          <span class="priv-num lime">3</span>
+          <h2>Confidencialidad y Muralla Comercial (No Captación)</h2>
+        </div>
+        <p>
+          <strong>plaggo.app</strong> reconoce que la plataforma puede ser utilizada simultáneamente por distintas
+          empresas competidoras del sector de control de plagas y saneamiento ambiental. Por ello,
+          <strong>Javier Vega Mora / plaggo.app</strong> mantiene una muralla comercial e informativa estricta:
+        </p>
+        <ul class="priv-list">
+          <li>El titular, su personal, colaboradores, afiliados o entidades relacionadas tienen estrictamente prohibido acceder, consultar, extraer o transferir información de los espacios de trabajo (tenants) de EL CLIENTE para fines comerciales, operativos, de prospección o de venta directa o indirecta de servicios de control de plagas o afines.</li>
+          <li>Javier Vega Mora / plaggo.app se obliga a no utilizar directa ni indirectamente la información alojada en la plataforma para contactar, solicitar, captar o ofrecer servicios a los clientes finales registrados por EL CLIENTE. Esta obligación permanece vigente durante toda la relación contractual y por un plazo de <strong>5 (cinco) años</strong> posteriores a su terminación.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="seguridad">
+        <div class="priv-card-head">
+          <span class="priv-num">4</span>
+          <h2>Aislamiento Técnico y Medidas de Seguridad</h2>
+        </div>
+        <p>
+          Para respaldar los compromisos legales descritos en este documento, <strong>plaggo.app</strong> implementa
+          medidas de seguridad administrativas, técnicas y físicas proporcionales a la naturaleza de la información:
+        </p>
+        <ul class="priv-list">
+          <li><strong>Aislamiento lógico por organización (multi-tenant):</strong> Cada empresa opera en un espacio lógicamente separado con controles de acceso por fila y organización, impidiendo que un usuario de una empresa consulte datos pertenecientes a otra.</li>
+          <li><strong>Cifrado en tránsito y en reposo:</strong> La comunicación entre los dispositivos de los usuarios y los servidores se realiza mediante protocolos cifrados (HTTPS/TLS), y los datos almacenados cuentan con mecanismos de cifrado y respaldo en infraestructura en la nube.</li>
+          <li><strong>Control de accesos por roles:</strong> Cada empresa define los permisos de sus administradores y técnicos.</li>
+          <li><strong>Acceso restringido de soporte:</strong> El equipo técnico de plaggo.app no accede de forma rutinaria a los datos operativos de los clientes. Cualquier intervención técnica se limita a labores de mantenimiento, seguridad o soporte expresamente solicitado por el titular de la cuenta, bajo obligaciones escritas de confidencialidad y registro de auditoría (logs).</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="subencargados">
+        <div class="priv-card-head">
+          <span class="priv-num">5</span>
+          <h2>Subencargados Tecnológicos y Transferencias</h2>
+        </div>
+        <p>
+          Para operar la plataforma con disponibilidad y seguridad en México y los demás países de habla hispana donde
+          opera plaggo.app, utilizamos proveedores tecnológicos de infraestructura en la nube, base de datos,
+          autenticación, envío de correos y mensajería (subencargados).
+        </p>
+        <ul class="priv-list">
+          <li>Dichos proveedores solo procesan información en la medida estrictamente necesaria para prestar el servicio técnico.</li>
+          <li>Javier Vega Mora / plaggo.app les exige estándares de confidencialidad, seguridad y protección de datos equivalentes a los previstos en este documento.</li>
+          <li>Cuando el usuario utiliza la plataforma fuera de México, el tratamiento técnico puede implicar transferencias internacionales hacia la infraestructura en la nube contratada, siempre bajo medidas de seguridad adecuadas.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="cookies">
+        <div class="priv-card-head">
+          <span class="priv-num">6</span>
+          <h2>Uso de Cookies y Datos de Navegación (Visitantes)</h2>
+        </div>
+        <p>
+          En el portal público <strong>plaggo.app</strong> podemos utilizar cookies o tecnologías similares
+          estrictamente necesarias para:
+        </p>
+        <ul class="priv-list">
+          <li>Mantener la sesión iniciada y las preferencias regionales del usuario (idioma, país, moneda o zona horaria).</li>
+          <li>Proteger el sitio contra accesos automatizados maliciosos y mejorar la estabilidad técnica de la plataforma.</li>
+        </ul>
+        <p>
+          Los visitantes pueden configurar o desactivar las cookies desde su navegador, teniendo en cuenta que algunas
+          funciones de la aplicación web podrían verse afectadas.
+        </p>
+      </section>
+
+      <section class="priv-card" id="incidentes">
+        <div class="priv-card-head">
+          <span class="priv-num">7</span>
+          <h2>Notificación de Incidentes de Seguridad</h2>
+        </div>
+        <p>
+          En caso de que <strong>plaggo.app</strong> confirme una vulneración de seguridad que afecte de forma relevante
+          los datos personales bajo el encargo de EL CLIENTE, notificará a la cuenta administradora correspondiente sin
+          dilación indebida —y en un plazo máximo de <strong>72 horas</strong> desde su confirmación— indicando la
+          naturaleza conocida del incidente, las categorías de datos posiblemente afectadas y las medidas de contención
+          adoptadas.
+        </p>
+      </section>
+
+      <section class="priv-card" id="arco">
+        <div class="priv-card-head">
+          <span class="priv-num">8</span>
+          <h2>Derechos ARCO, Portabilidad y Eliminación de Datos</h2>
+        </div>
+        <ul class="priv-list">
+          <li><strong>Derechos de los titulares (ARCO):</strong> Los titulares de cuentas y visitantes que hayan proporcionado sus datos directamente a Javier Vega Mora / plaggo.app pueden ejercer sus derechos de Acceso, Rectificación, Cancelación y Oposición, así como revocar su consentimiento, enviando una solicitud al correo <a href="mailto:privacidad@plaggo.app" style="color:var(--cobalt);font-weight:600;">privacidad@plaggo.app</a>.</li>
+          <li><strong>Exportación y baja de la cuenta:</strong> A la terminación de la suscripción, EL CLIENTE contará con un periodo de <strong>30 días naturales</strong> para exportar sus datos y documentos en formatos estándar. Concluido dicho plazo (o antes, por instrucción escrita), plaggo.app procederá al bloqueo y posterior eliminación segura de la información en sus servidores activos, salvo aquella que deba conservarse temporalmente por obligación legal o en respaldos cifrados automáticos sujetos a ciclos regulares de sobrescritura.</li>
+        </ul>
+      </section>
+
+      <section class="priv-card" id="asistente">
+        <div class="priv-card-head">
+          <span class="priv-num">9</span>
+          <h2>Aviso sobre el Asistente de IA y Responsabilidad Operativa</h2>
+        </div>
+        <p>
+          Las orientaciones generadas por el asistente de inteligencia artificial dentro de <strong>plaggo.app</strong>
+          tienen carácter exclusivamente informativo y de apoyo operativo. No sustituyen la etiqueta oficial del
+          producto plaguicida (registro sanitario / RSCO o equivalente local), el criterio técnico del Responsable
+          Sanitario ni la normativa vigente en cada país. La empresa usuaria conserva en todo momento la responsabilidad
+          exclusiva sobre sus aplicaciones, dosificaciones y cumplimiento sanitario.
+        </p>
+      </section>
+
+      <section class="priv-card" id="cambios">
+        <div class="priv-card-head">
+          <span class="priv-num">10</span>
+          <h2>Cambios a este Documento</h2>
+        </div>
+        <p>
+          <strong>Javier Vega Mora / plaggo.app</strong> podrá actualizar este Centro Legal para reflejar mejoras
+          técnicas, nuevos módulos o cambios regulatorios. Cualquier modificación relevante será publicada en esta misma
+          página con la fecha de última actualización y, en el caso de cambios sustanciales al tratamiento de datos, se
+          notificará a los administradores de las cuentas activas para su conocimiento y nueva aceptación digital cuando
+          corresponda.
+        </p>
+      </section>
+
+      <section class="priv-contact-box" id="contacto">
+        <div>
+          <h2>Contacto de Privacidad, Derechos ARCO y Soporte Legal</h2>
+          <p><strong>Javier Vega Mora / plaggo.app</strong> · Atención directa por correo oficial.</p>
+        </div>
+        <div class="priv-contact-actions">
+          <a href="mailto:privacidad@plaggo.app" class="priv-mail-pill lime">privacidad@plaggo.app</a>
+          <a href="mailto:soporte@plaggo.app" class="priv-mail-pill">soporte@plaggo.app</a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a href="../conocenos/" class="brand" aria-label="Plaggo MIP">
+          <img src="../assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-logo" width="142" height="36">
+        </a>
+        <p>El cerebro digital de tu empresa MIP.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Producto</h4>
+        <a href="../conocenos/#demo">Demo interactiva</a>
+        <a href="../conocenos/#funciones">Funciones</a>
+        <a href="../conocenos/#cumplimiento">NOM-256 y LATAM</a>
+        <a href="../conocenos/#faq">Preguntas frecuentes</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Legal y Acceso</h4>
+        <a href="./">Privacidad y Confidencialidad</a>
+        <a href="../index.html#login">Ingreso de usuarios</a>
+        <a href="../index.html#registro">Crear cuenta gratis</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contacto</h4>
+        <a href="https://wa.me/522297721891" target="_blank" rel="noopener noreferrer">WhatsApp: +52 229 772 1891</a>
+        <a href="mailto:soporte@plaggo.app">soporte@plaggo.app</a>
+        <a href="mailto:privacidad@plaggo.app">privacidad@plaggo.app</a>
+        <span class="footer-domain mono">plaggo.app</span>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <span>© 2026 Plaggo MIP. Todos los derechos reservados.</span>
+      <span>Hecho para profesionales del Manejo Integrado de Plagas.</span>
+    </div>
+  </footer>
+</body>
+</html>
