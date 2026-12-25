@@ -71,6 +71,8 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--nav-h) + 18px);
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -83,6 +85,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  max-width: 100%;
 }
 
 img, svg {
@@ -665,6 +668,12 @@ body.is-intro-active {
   grid-template-columns: 1.04fr 0.96fr;
   gap: 54px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.hero-container > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .eyebrow-pill {
@@ -2825,13 +2834,57 @@ body.is-intro-active {
 
 @media (max-width: 640px) {
   .container {
-    padding-inline: 18px;
+    width: 100%;
+    max-width: 100%;
+    padding-inline: 16px;
   }
   .section {
-    padding: 72px 0;
+    padding: 64px 0;
+    overflow-x: clip;
   }
   .hero {
-    padding-top: calc(var(--nav-h) + 34px);
+    padding-top: calc(var(--nav-h) + 28px);
+    padding-bottom: 44px;
+    overflow-x: clip;
+  }
+  .hero-container {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .eyebrow-pill {
+    max-width: 100%;
+    font-size: 11.5px;
+    line-height: 1.35;
+    padding: 6px 12px;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+  }
+  .hero-title {
+    font-size: clamp(1.85rem, 8.2vw, 2.45rem);
+    line-height: 1.1;
+    overflow-wrap: break-word;
+    margin-bottom: 14px;
+  }
+  .hero-subtitle {
+    font-size: 0.96rem;
+    line-height: 1.55;
+    max-width: 100%;
+    margin-bottom: 22px;
+  }
+  .hero-cta-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .hero-cta-group .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .app-frame {
+    max-width: 100%;
+    width: 100%;
+    overflow: hidden;
   }
   .cta-final-inner {
     padding: 38px 22px;
