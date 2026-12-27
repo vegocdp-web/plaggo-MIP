@@ -90,7 +90,7 @@ let dismissedAnnouncementText = '';
 let myPaymentProofs = [];
 let myPaymentProofsLoadedFor = '';
 
-function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
+function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, preselectPlanId = null) {
   const sess = store.getState().session;
   if (!sess?.isCloud) {
     showToast('Inicia sesión en la nube (https://plaggo.app) para enviar tu comprobante.', 'warn');
@@ -98,7 +98,7 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
   }
   const currentTier = store.getPlanTierInfo();
   const planList = Object.values(PLAN_TIERS);
-  let selectedPlanId = currentTier?.id || 'micro';
+  let selectedPlanId = (preselectPlanId && PLAN_TIERS[preselectPlanId]) ? preselectPlanId : (currentTier?.id || 'micro');
   const initialPlan = PLAN_TIERS[selectedPlanId] || PLAN_TIERS.micro;
   const defaultAmount = Number(initialPlan.monthlyPrice || 1100);
   const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
@@ -1318,7 +1318,7 @@ function renderApp() {
 
     root.innerHTML = `
       <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
-        <div class="card view-enter" style="width:100%;max-width:520px;padding:28px;text-align:center;">
+        <div class="card view-enter" style="width:100%;max-width:620px;padding:28px;text-align:center;">
           <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo" style="margin:0 auto 10px;">
           <div class="brand-slogan brand-slogan-lg" style="margin-bottom:14px;">El cerebro digital de tu empresa MIP.</div>
           <span class="badge ${trial.blockReason === 'maintenance' ? 'badge-warn' : 'badge-danger'}" style="margin-bottom:12px;">${escapeHtml(badgeLabel)}</span>
@@ -1337,12 +1337,25 @@ function renderApp() {
             </div>
           ` : ''}
 
-          ${showPaymentBlock && priceText ? `
-            <div style="margin-bottom:14px;">
-              <span class="badge badge-primary" style="font-size:13px;padding:6px 14px;">Plan Mensual: ${escapeHtml(priceText)}</span>
-              <div class="text-xs text-muted" style="margin-top:6px;">
-                Incluye <strong>${maxAdmins} Administrador${maxAdmins === 1 ? '' : 'es'} + ${maxTechs} Técnico${maxTechs === 1 ? '' : 's'}</strong> (${totalUsersIncluded} usuarios en total)
+          ${showPaymentBlock ? `
+            <div style="text-align:left;margin-bottom:14px;">
+              <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:6px;text-align:center;">Elige el plan que deseas activar o mejorar:</div>
+              <div class="plan-tier-grid">
+                ${Object.values(PLAN_TIERS).map((p) => {
+                  const isCurr = p.id === store.getPlanTierInfo()?.id;
+                  return `
+                    <button type="button" class="card" data-trial-pick-plan="${escapeHtml(p.id)}" style="text-align:left;padding:10px 12px;margin:0;cursor:pointer;border:${isCurr ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${isCurr ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
+                      <div class="fw-700 text-xs" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                        <span>${escapeHtml(p.label)}</span>
+                        ${isCurr ? '<span class="badge badge-primary" style="font-size:9px;padding:1px 6px;">Actual</span>' : ''}
+                      </div>
+                      <div class="fw-700" style="font-size:15px;color:var(--primary);margin:3px 0;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 2 })} <span class="text-xs text-muted" style="font-weight:500;">MXN</span></div>
+                      <div class="text-xs text-muted">${p.maxAdmins} admins · ${p.maxTechnicians} técnicos</div>
+                    </button>
+                  `;
+                }).join('')}
               </div>
+              <div class="text-xs text-muted" style="text-align:center;margin-top:6px;">Toca cualquier plan para subir tu comprobante con el monto exacto.</div>
             </div>
           ` : ''}
 
@@ -1367,6 +1380,15 @@ function renderApp() {
         </div>
       </div>
     `;
+    root.querySelectorAll('[data-trial-pick-plan]').forEach((pBtn) => {
+      pBtn.addEventListener('click', () => {
+        const picked = pBtn.dataset.trialPickPlan;
+        openUploadPaymentProofModal(tenant, platformSettings, async () => {
+          myPaymentProofs = await fetchMyPaymentProofs();
+          renderApp();
+        }, picked);
+      });
+    });
     root.querySelector('#trial-upload-proof-btn')?.addEventListener('click', () => {
       openUploadPaymentProofModal(tenant, platformSettings, async () => {
         myPaymentProofs = await fetchMyPaymentProofs();
