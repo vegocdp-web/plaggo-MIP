@@ -39,7 +39,7 @@ import { renderTeamSettings } from './modules/teamSettings.js';
 import { renderTrends } from './modules/trends.js';
 import { renderWorkOrders } from './modules/workOrders.js';
 import { LATAM_COUNTRIES, REGION_GROUPS } from './regions.js';
-import { store } from './store.js';
+import { PLAN_TIERS, store } from './store.js';
 import {
   createOrGetQuoteLink,
   fetchAdminInvitePublic,
@@ -96,30 +96,56 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
     showToast('Inicia sesión en la nube (https://plaggo.app) para enviar tu comprobante.', 'warn');
     return;
   }
-  const defaultAmount = Number(tenant.monthlyPrice || platformSettings.default_monthly_price || 1100);
+  const currentTier = store.getPlanTierInfo();
+  const planList = Object.values(PLAN_TIERS);
+  let selectedPlanId = currentTier?.id || 'micro';
+  const initialPlan = PLAN_TIERS[selectedPlanId] || PLAN_TIERS.micro;
+  const defaultAmount = Number(initialPlan.monthlyPrice || 1100);
   const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
   const payInstructions = String(platformSettings.payment_instructions || '').trim();
+  const payLinkUrl = String(platformSettings.payment_link_url || '').trim();
   const supportEmail = platformSettings.support_email || 'soporte@plaggo.app';
 
   openModal({
     title: 'Subir Comprobante de Pago',
     size: 'md',
     bodyHtml: `
+      <div style="margin-bottom:12px;">
+        <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:6px;">1. Elige tu plan (o mejora tu categoría):</div>
+        <div class="plan-tier-grid" id="proof-plan-grid">
+          ${planList.map((p) => `
+            <button type="button" class="card" data-proof-plan="${escapeHtml(p.id)}" style="text-align:left;padding:10px 12px;margin:0;cursor:pointer;border:${p.id === selectedPlanId ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${p.id === selectedPlanId ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
+              <div class="fw-700 text-xs" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                <span>${escapeHtml(p.label)}</span>
+                ${p.id === currentTier?.id ? '<span class="badge badge-primary" style="font-size:9px;padding:1px 6px;">Actual</span>' : ''}
+              </div>
+              <div class="fw-700" style="font-size:15px;color:var(--primary);margin:3px 0;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 2 })} <span class="text-xs text-muted" style="font-weight:500;">MXN</span></div>
+              <div class="text-xs text-muted">${p.maxAdmins} admins · ${p.maxTechnicians} técnicos</div>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
       ${payInstructions ? `
         <div class="card" style="padding:10px 12px;margin-bottom:12px;background:var(--surface-alt);">
-          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">Datos para Transferencia / Depósito:</div>
+          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">2. Datos para Transferencia / Depósito:</div>
           <div class="text-xs" style="white-space:pre-line;line-height:1.45;">${escapeHtml(payInstructions)}</div>
+          ${payLinkUrl ? `<div style="margin-top:8px;"><a class="btn btn-sm btn-primary" href="${escapeHtml(payLinkUrl)}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 13)} Pagar Online (Tarjeta / Stripe)</a></div>` : ''}
         </div>
-      ` : ''}
+      ` : (payLinkUrl ? `
+        <div style="margin-bottom:12px;">
+          <a class="btn btn-sm btn-primary" href="${escapeHtml(payLinkUrl)}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 13)} Pagar Online (Tarjeta / Stripe)</a>
+        </div>
+      ` : '')}
       <form id="upload-proof-form">
         <div class="form-grid">
           <div class="form-group">
             <label class="form-label">Monto pagado *</label>
-            <input type="number" step="0.01" min="1" class="input" name="amount" required value="${defaultAmount}">
+            <input type="number" step="0.01" min="1" class="input" name="amount" id="proof-amount-inp" required value="${defaultAmount}">
           </div>
           <div class="form-group">
             <label class="form-label">Moneda</label>
-            <select class="select" name="currencyCode">
+            <select class="select" name="currencyCode" id="proof-currency-sel">
               ${['MXN', 'USD', 'COP', 'CLP', 'PEN', 'ARS', 'GTQ', 'CRC', 'DOP', 'EUR'].map((c) => `<option value="${c}" ${c === defaultCurrency ? 'selected' : ''}>${c}</option>`).join('')}
             </select>
           </div>
@@ -154,6 +180,25 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
       <button type="button" class="btn btn-primary" id="submit-proof-btn">${icon('upload', 15)} Enviar Comprobante</button>
     `,
     onMount(modalEl) {
+      const amountInp = modalEl.querySelector('#proof-amount-inp');
+      const currencySel = modalEl.querySelector('#proof-currency-sel');
+      const planBtns = modalEl.querySelectorAll('[data-proof-plan]');
+      planBtns.forEach((pBtn) => {
+        pBtn.addEventListener('click', () => {
+          const nextId = pBtn.dataset.proofPlan;
+          const nextPlan = PLAN_TIERS[nextId];
+          if (!nextPlan) return;
+          selectedPlanId = nextId;
+          if (amountInp) amountInp.value = String(nextPlan.monthlyPrice);
+          if (currencySel) currencySel.value = 'MXN';
+          planBtns.forEach((b) => {
+            const active = b.dataset.proofPlan === nextId;
+            b.style.border = active ? '2px solid var(--primary)' : '1px solid var(--border)';
+            b.style.background = active ? 'var(--primary-soft)' : 'var(--surface-alt)';
+          });
+        });
+      });
+
       modalEl.querySelector('#submit-proof-btn')?.addEventListener('click', async (e) => {
         const form = modalEl.querySelector('#upload-proof-form');
         if (!form.reportValidity()) return;
@@ -173,13 +218,17 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted) {
         btn.textContent = 'Subiendo y notificando...';
 
         const fd = new FormData(form);
+        const chosenPlan = PLAN_TIERS[selectedPlanId] || PLAN_TIERS.micro;
+        const userNotes = String(fd.get('notes') || '').trim();
+        const planTag = `[Plan: ${chosenPlan.label} — ${chosenPlan.maxAdmins} admins · ${chosenPlan.maxTechnicians} técnicos · ${chosenPlan.priceLabel}]`;
+        const fullNotes = userNotes ? `${planTag}\n${userNotes}` : planTag;
         const res = await submitPaymentProof({
           tenantId: sess.tenantId,
           amount: Number(fd.get('amount') || 0),
           currencyCode: String(fd.get('currencyCode') || 'MXN'),
           paymentMethod: String(fd.get('paymentMethod') || 'Transferencia SPEI'),
           reference: String(fd.get('reference') || ''),
-          notes: String(fd.get('notes') || ''),
+          notes: fullNotes,
           file,
           notifyEmail: supportEmail
         });
