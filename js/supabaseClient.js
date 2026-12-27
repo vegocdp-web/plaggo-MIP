@@ -1,3 +1,5 @@
+import { compressImageForUpload } from './utils.js';
+
 export const SUPABASE_URL = 'https://czcqptbxwymswhctoiax.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_2zqR8qGdlxYrvIpZb4D-pQ_7RwkaPYf';
 export const STORAGE_BUCKET = 'plaggo-files';
@@ -365,11 +367,16 @@ export async function deleteCloudRecord(tenantId, collection, id) {
 export async function uploadCloudFile(tenantId, folder, file) {
   const sb = getSupabase();
   if (!sb || !tenantId || !file) return { error: { message: 'Sin conexión a Storage.' } };
-  const safeName = `${Date.now()}_${String(file.name || 'archivo').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const readyFile = await compressImageForUpload(file);
+  const safeName = `${Date.now()}_${String(readyFile.name || 'archivo').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   const path = `${tenantId}/${folder}/${safeName}`;
-  const { error } = await sb.storage.from(STORAGE_BUCKET).upload(path, file, { upsert: true });
+  const { error } = await sb.storage.from(STORAGE_BUCKET).upload(path, readyFile, {
+    upsert: true,
+    cacheControl: '31536000',
+    contentType: readyFile.type || undefined
+  });
   if (error) return { error };
-  return { path, fileName: file.name };
+  return { path, fileName: readyFile.name };
 }
 
 export async function getCloudFileUrl(path, expiresIn = 3600) {
@@ -724,16 +731,18 @@ export async function uploadAndSaveClientDocument({
   if (!sb) return { ok: false, error: 'Supabase no disponible.' };
   if (!tenantId || !clientId || !file) return { ok: false, error: 'Falta seleccionar un archivo válido.' };
 
+  const readyFile = await compressImageForUpload(file);
   const rand = (typeof crypto !== 'undefined' && crypto.randomUUID)
     ? crypto.randomUUID().replace(/-/g, '')
     : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
   const safeClient = String(clientId).replace(/[^a-zA-Z0-9_-]/g, '_');
-  const safeName = String(file.name || 'documento').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = String(readyFile.name || 'documento').replace(/[^a-zA-Z0-9._-]/g, '_');
   const filePath = `${tenantId}/${safeClient}/${rand}_${safeName}`;
 
-  const up = await sb.storage.from(CLIENT_DOCS_BUCKET).upload(filePath, file, {
+  const up = await sb.storage.from(CLIENT_DOCS_BUCKET).upload(filePath, readyFile, {
     upsert: false,
-    contentType: file.type || undefined
+    cacheControl: '31536000',
+    contentType: readyFile.type || undefined
   });
   if (up.error) {
     return { ok: false, error: up.error.message || 'No se pudo subir el archivo a la nube.' };
@@ -742,13 +751,13 @@ export async function uploadAndSaveClientDocument({
   const { data, error } = await sb.rpc('add_client_document', {
     p_client_id: String(clientId),
     p_category: category || 'Otro Documento',
-    p_title: title || file.name || 'Documento',
+    p_title: title || readyFile.name || 'Documento',
     p_reference_code: referenceCode || '',
     p_notes: notes || '',
     p_file_path: filePath,
-    p_file_name: file.name || 'documento',
-    p_file_mime: file.type || '',
-    p_file_size: Number(file.size || 0),
+    p_file_name: readyFile.name || 'documento',
+    p_file_mime: readyFile.type || '',
+    p_file_size: Number(readyFile.size || 0),
     p_visible_in_portal: Boolean(visibleInPortal)
   });
 

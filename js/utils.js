@@ -169,6 +169,38 @@ export function nextFolio(list = [], prefix = 'FOL', year = new Date().getFullYe
   return `${prefix}-${year}-${String(max + 1).padStart(3, '0')}`;
 }
 
+export async function compressImageForUpload(file) {
+  if (!file || typeof file !== 'object') return file;
+  const type = String(file.type || '').toLowerCase();
+  const size = Number(file.size || 0);
+  // Omitir archivos que no son imagen, SVG o que ya pesan menos de 250 KB
+  if (!type.startsWith('image/') || type === 'image/svg+xml' || size < 250 * 1024) {
+    return file;
+  }
+  const compressor = typeof window !== 'undefined' ? window.imageCompression : null;
+  if (typeof compressor !== 'function') {
+    return file;
+  }
+  try {
+    const compressed = await compressor(file, {
+      maxSizeMB: 0.3,
+      maxWidthOrHeight: 1600,
+      fileType: 'image/jpeg',
+      initialQuality: 0.75,
+      useWebWorker: true
+    });
+    const baseName = String(file.name || 'imagen').replace(/\.[^.]+$/, '');
+    const nextName = `${baseName}.jpg`;
+    return new File([compressed], nextName, {
+      type: 'image/jpeg',
+      lastModified: Date.now()
+    });
+  } catch (err) {
+    console.warn('Compresión de imagen omitida, se sube el archivo original:', err?.message || err);
+    return file;
+  }
+}
+
 export function compressImageFile(file, maxWidth = 800, quality = 0.72) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
