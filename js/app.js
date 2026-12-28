@@ -134,7 +134,11 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
           `;
           }).join('')}
         </div>
-        <div class="text-xs text-muted" style="text-align:center;margin-top:12px;">
+        <div style="margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--primary-soft);border:1px solid var(--border);text-align:center;">
+          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:2px;">🎁 Código <span class="mono">FUNDADOR2026</span> — 5 % de descuento congelado (válido hasta el 3 de enero de 2027)</div>
+          <div class="text-xs text-muted" style="line-height:1.4;">Al ingresar el código en Stripe Checkout conservas tu precio rebajado indefinidamente. <strong>Importante:</strong> si cancelas tu suscripción, el beneficio del precio rebajado y congelado se elimina para siempre.</div>
+        </div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:10px;">
           ¿Dudas con tu suscripción? Escríbenos a <strong>${escapeHtml(supportEmail)}</strong>.
         </div>
       </div>
@@ -1259,6 +1263,10 @@ function renderApp() {
                     </div>
                   `;
                 }).join('')}
+              </div>
+              <div style="margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--primary-soft);border:1px solid var(--border);text-align:center;">
+                <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:2px;">🎁 Código <span class="mono">FUNDADOR2026</span> — 5 % de descuento congelado (válido hasta el 3 de enero de 2027)</div>
+                <div class="text-xs text-muted" style="line-height:1.4;">Al ingresar el código en Stripe Checkout conservas tu precio rebajado indefinidamente. <strong>Importante:</strong> si cancelas tu suscripción, el beneficio del precio rebajado y congelado se elimina para siempre.</div>
               </div>
             </div>
           ` : ''}
