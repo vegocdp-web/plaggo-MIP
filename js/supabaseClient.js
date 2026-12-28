@@ -65,9 +65,9 @@ export async function signUpCloud({ email, password, fullName, companyName, regi
     tenantId = boot.data?.tenant_id || boot.data?.tenantId || (typeof boot.data === 'string' ? boot.data : null);
   }
 
-  // Registrar aceptación legal (clickwrap) en legal_acceptances
+  // Si bootstrap_tenant aún no registró legal_acceptances (p. ej. flujo alterno), respaldo cliente
   const newUserId = res.data?.user?.id || res.data?.session?.user?.id || null;
-  if (newUserId && res.data?.session) {
+  if (newUserId && res.data?.session && !tenantId) {
     try {
       const { data: versions } = await sb
         .from('legal_document_versions')
@@ -280,33 +280,32 @@ export async function saveCloudCompanyConfig(tenantId, companyObj) {
   return { ok: true };
 }
 
-export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
+export async function syncCloudTenantState(tenantId, tenantObj, userId = null, canSyncCollection = null) {
   const sb = getSupabase();
   if (!sb || !tenantId || !tenantObj) return { ok: false };
 
-  // 1. Actualizar configuración de empresa
-  await sb
-    .from('tenants')
-    .update({
-      name: tenantObj.company?.name || tenantObj.name || 'Mi Empresa MIP',
-      region_code: tenantObj.company?.countryCode || tenantObj.regionCode || 'MX',
-      company_config: tenantObj.company || {},
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', tenantId);
+  // 1. Actualizar configuración de empresa solo si el rol tiene permiso
+  if (typeof canSyncCollection !== 'function' || canSyncCollection('__company__')) {
+    await sb
+      .from('tenants')
+      .update({
+        name: tenantObj.company?.name || tenantObj.name || 'Mi Empresa MIP',
+        region_code: tenantObj.company?.countryCode || tenantObj.regionCode || 'MX',
+        company_config: tenantObj.company || {},
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', tenantId);
+  }
 
-  // 2. Sincronizar registros por colección (altas, cambios y eliminaciones)
+  // 2. Sincronizar registros por colección permitida para este usuario
   const rows = [];
-  const keepByCol = new Map();
   for (const col of SYNC_COLLECTIONS) {
+    if (typeof canSyncCollection === 'function' && !canSyncCollection(col)) continue;
     const list = Array.isArray(tenantObj[col]) ? tenantObj[col] : [];
-    const keepIds = new Set();
     for (const item of list) {
       if (!item?.id) continue;
-      const itemId = String(item.id);
-      keepIds.add(itemId);
       rows.push({
-        id: itemId,
+        id: String(item.id),
         tenant_id: tenantId,
         collection: col,
         data: item,
@@ -314,7 +313,6 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
         updated_at: new Date().toISOString()
       });
     }
-    keepByCol.set(col, keepIds);
   }
 
   let lastError = null;
@@ -325,8 +323,17 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null) {
       .from('tenant_records')
       .upsert(chunk, { onConflict: 'tenant_id,collection,id' });
     if (error) {
-      lastError = error;
-      console.warn('Error parcial en syncCloudTenantState:', error?.message || error);
+      for (const singleRow of chunk) {
+        const retry = await sb
+          .from('tenant_records')
+          .upsert(singleRow, { onConflict: 'tenant_id,collection,id' });
+        if (retry.error) {
+          lastError = retry.error;
+        }
+      }
+      if (lastError) {
+        console.warn('Error parcial en syncCloudTenantState:', lastError?.message || lastError);
+      }
     }
   }
   if (lastError) return { ok: false, error: lastError };
@@ -386,12 +393,17 @@ export async function getCloudFileUrl(path, expiresIn = 3600) {
   return data?.signedUrl || null;
 }
 
-export async function invokePlaggoAi({ message, history = [], context = {} }) {
+export async function invokePlaggoAi({ message, history = [], context = {}, techSessionToken = '' }) {
   const sb = getSupabase();
   if (!sb) return { error: 'Supabase no disponible' };
   try {
     const { data, error } = await sb.functions.invoke('plaggo-ai', {
-      body: { message, history, context }
+      body: {
+        message,
+        history,
+        context,
+        ...(techSessionToken ? { techSessionToken } : {})
+      }
     });
     if (error) return { error: error.message || 'Edge Function no disponible' };
     if (data?.error) return { error: data.error };
@@ -405,18 +417,42 @@ export async function invokePlaggoAi({ message, history = [], context = {} }) {
   }
 }
 
-export async function sendCloudEmail({ to, subject, text, html = '', replyTo = '', fromName = '', attachment = null }) {
+export async function sendCloudEmail({ to, subject, text, html = '', replyTo = '', fromName = '', attachment = null, eventType = '' }) {
   const sb = getSupabase();
   if (!sb) return { error: 'Supabase no disponible' };
   try {
     const { data, error } = await sb.functions.invoke('send-email', {
-      body: { to, subject, text, html: html || undefined, replyTo, fromName, attachment }
+      body: {
+        to,
+        subject,
+        text,
+        html: html || undefined,
+        replyTo,
+        fromName,
+        attachment,
+        ...(eventType ? { eventType } : {})
+      }
     });
     if (error) return { error: error.message || 'Edge Function send-email no disponible' };
     if (data?.error) return { error: data.error };
     return { ok: true, id: data?.id || null };
   } catch (err) {
     return { error: err?.message || 'Error de red al enviar correo' };
+  }
+}
+
+export async function sendPublicEventEmail(publicEvent) {
+  const sb = getSupabase();
+  if (!sb || !publicEvent) return { error: 'Supabase no disponible' };
+  try {
+    const { data, error } = await sb.functions.invoke('send-email', {
+      body: { publicEvent }
+    });
+    if (error) return { error: error.message || 'No se pudo enviar la notificación' };
+    if (data?.error) return { error: data.error };
+    return { ok: true, id: data?.id || null };
+  } catch (err) {
+    return { error: err?.message || 'Error de red al notificar' };
   }
 }
 
@@ -597,7 +633,8 @@ export async function submitPaymentProof({
         `Ingresa a https://plaggo.app -> Súper Admin -> Comprobantes para ver el archivo y aprobar +30 días en 1 clic.`
       ].filter(Boolean).join('\n'),
       replyTo: senderMail || notifyEmail,
-      fromName: 'Plaggo MIP — Pagos'
+      fromName: 'Plaggo MIP — Pagos',
+      eventType: 'payment_proof'
     });
   }
 
@@ -698,13 +735,52 @@ export async function loginClientPortal(email, password) {
 
 export const CLIENT_DOCS_BUCKET = 'plaggo-client-docs';
 
-export function getClientDocPublicUrl(filePath) {
+export function getClientDocPublicUrl(_filePath) {
+  return '';
+}
+
+export async function getSignedClientDocumentUrl({ doc, isPortal = false, authCreds = null } = {}) {
+  if (!doc) return '';
+  if (doc.fileDataUrl) return doc.fileDataUrl;
+  const filePath = String(doc.file_path || '').trim();
   if (!filePath) return '';
-  const encodedPath = String(filePath)
-    .split('/')
-    .map((seg) => encodeURIComponent(seg))
-    .join('/');
-  return `${SUPABASE_URL}/storage/v1/object/public/${CLIENT_DOCS_BUCKET}/${encodedPath}`;
+  const sb = getSupabase();
+  if (!sb) return '';
+
+  if (isPortal) {
+    try {
+      const { data, error } = await sb.functions.invoke('portal-doc-url', {
+        body: {
+          docId: doc.id,
+          ...(authCreds || {})
+        }
+      });
+      if (error || !data?.ok || !data?.signedUrl) return '';
+      return String(data.signedUrl);
+    } catch {
+      return '';
+    }
+  }
+
+  try {
+    const { data, error } = await sb.storage.from(CLIENT_DOCS_BUCKET).createSignedUrl(filePath, 600);
+    if (error || !data?.signedUrl) return '';
+    return String(data.signedUrl);
+  } catch {
+    return '';
+  }
+}
+
+export async function fetchPublicCertificateVerification({ token = '', legacyFolio = '', legacyCompany = '' } = {}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('get_public_certificate_verification', {
+    p_token: String(token || '').trim(),
+    p_legacy_folio: String(legacyFolio || '').trim(),
+    p_legacy_company: String(legacyCompany || '').trim()
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo verificar el certificado.' };
+  return data || { ok: false, error: 'Certificado no encontrado.' };
 }
 
 export async function fetchCloudClientDocuments(clientId) {
@@ -857,6 +933,16 @@ export async function signInTechnicianCloud(identifier, pin) {
   });
   if (error) return { ok: false, error: error.message || 'No se pudo iniciar sesión como técnico.' };
   return data || { ok: false, error: 'Respuesta inválida del servidor.' };
+}
+
+export async function signOutTechnicianCloud(sessionToken) {
+  const sb = getSupabase();
+  if (!sb || !sessionToken) return { ok: false };
+  const { data, error } = await sb.rpc('technician_cloud_logout', {
+    p_session_token: String(sessionToken || '').trim()
+  });
+  if (error) return { ok: false, error: error.message };
+  return data || { ok: true };
 }
 
 export async function refreshTechnicianCloud(sessionToken) {

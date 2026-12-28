@@ -1,7 +1,7 @@
 import { showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, sanitizeImageSrc } from '../utils.js';
 
 export const DEFAULT_BRANDING = {
   primaryColor: '#0a14a8',
@@ -333,8 +333,8 @@ export function renderCustomization(container) {
           <p class="text-xs text-muted" style="margin-bottom:12px;">Se muestra en <strong>Resumen Operativo</strong> y en todos tus documentos PDF (Cotizaciones, OT, Reportes y Certificados).</p>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
             <div style="width:120px;height:64px;border:2px dashed var(--primary);border-radius:10px;display:grid;place-items:center;background:#ffffff;padding:6px;overflow:hidden;">
-              ${activeCompany.logoDataUrl
-                ? `<img src="${escapeHtml(activeCompany.logoDataUrl)}" alt="Logo" style="max-width:100%;max-height:100%;object-fit:contain;">`
+              ${sanitizeImageSrc(activeCompany.logoDataUrl)
+                ? `<img src="${sanitizeImageSrc(activeCompany.logoDataUrl)}" alt="Logo" style="max-width:100%;max-height:100%;object-fit:contain;">`
                 : '<span class="text-xs text-muted">Sin logo</span>'}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

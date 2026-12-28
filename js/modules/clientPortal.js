@@ -10,8 +10,9 @@ import {
   fetchCloudClientDocuments,
   fetchTenantClientPortals,
   fetchTenantClientRequests,
-  getClientDocPublicUrl,
+  getSignedClientDocumentUrl,
   sendCloudEmail,
+  sendPublicEventEmail,
   submitClientPortalRequest,
   toggleCloudClientDocumentVisibility,
   updateTenantClientRequest,
@@ -27,7 +28,9 @@ import {
   formatMoney,
   formatTimeShort,
   renderCompanyContactLine,
-  renderCompanyDocLogo
+  renderCompanyDocLogo,
+  sanitizeDocUrl,
+  sanitizeImageSrc
 } from '../utils.js';
 import { applyBrandingTheme } from './customization.js';
 
@@ -55,18 +58,24 @@ function fmtBytes(bytes = 0) {
   return `${(b / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getClientDocUrl(doc) {
-  if (doc.fileDataUrl) return doc.fileDataUrl;
-  if (doc.file_path) return getClientDocPublicUrl(doc.file_path);
-  return '';
-}
-
-function openClientDocViewer(doc) {
-  const url = getClientDocUrl(doc);
+async function openClientDocViewer(doc, { isPortal = false, authCreds = null } = {}) {
   const name = doc.file_name || doc.fileName || 'documento';
   const mime = doc.file_mime || doc.fileMime || '';
-  const isPdf = /pdf/i.test(mime) || /\.pdf$/i.test(name) || /^data:application\/pdf/i.test(url);
-  const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)$/i.test(name) || /^data:image\//i.test(url);
+
+  if (!doc.fileDataUrl && doc.file_path) {
+    openModal({
+      title: doc.title || name,
+      size: 'md',
+      bodyHtml: `<div class="text-sm text-muted" style="padding:18px 4px;text-align:center;">Generando enlace temporal cifrado...</div>`,
+      footerHtml: `<button type="button" class="btn" data-modal-close>Cerrar</button>`
+    });
+  }
+
+  const rawUrl = await getSignedClientDocumentUrl({ doc, isPortal, authCreds });
+  const safeUrl = sanitizeDocUrl(rawUrl);
+  const isPdf = /pdf/i.test(mime) || /\.pdf$/i.test(name) || /^data:application\/pdf/i.test(rawUrl);
+  const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)$/i.test(name) || /^data:image\//i.test(rawUrl);
+  const safeImgUrl = isImg ? sanitizeImageSrc(rawUrl) : '';
 
   openModal({
     title: doc.title || name,
@@ -78,15 +87,15 @@ function openClientDocViewer(doc) {
         <span class="text-xs text-muted">${escapeHtml(name)}</span>
       </div>
       ${doc.notes ? `<div class="text-xs text-secondary" style="margin-bottom:10px;">${escapeHtml(doc.notes)}</div>` : ''}
-      ${!url ? '<div class="alert alert-warn"><span class="text-xs">Archivo no disponible.</span></div>'
+      ${!safeUrl ? '<div class="alert alert-warn"><span class="text-xs">Archivo no disponible o acceso expirado.</span></div>'
         : isPdf
-          ? `<iframe src="${escapeHtml(url)}" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`
-          : isImg
-            ? `<div style="text-align:center;"><img src="${escapeHtml(url)}" alt="${escapeHtml(doc.title || name)}" style="max-width:100%;max-height:460px;border-radius:8px;border:1px solid var(--border);object-fit:contain;"></div>`
+          ? `<iframe src="${safeUrl}" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`
+          : safeImgUrl
+            ? `<div style="text-align:center;"><img src="${safeImgUrl}" alt="${escapeHtml(doc.title || name)}" style="max-width:100%;max-height:460px;border-radius:8px;border:1px solid var(--border);object-fit:contain;"></div>`
             : `<div class="alert alert-info"><div class="text-sm">Este archivo (<strong>${escapeHtml(name)}</strong>) no tiene vista previa directa en navegador. Presiona <strong>Descargar Archivo</strong> para abrirlo o guardarlo.</div></div>`}
     `,
     footerHtml: `
-      ${url ? `<a class="btn btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener" download="${escapeHtml(name)}">${icon('download', 15)} Descargar Archivo</a>` : ''}
+      ${safeUrl ? `<a class="btn btn-primary" href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(name)}">${icon('download', 15)} Descargar Archivo</a>` : ''}
       <button type="button" class="btn" data-modal-close>Cerrar</button>
     `
   });
@@ -114,7 +123,7 @@ function buildPortalCertHTML(cert, data) {
   const endAt = cert.serviceEndAt || rep?.checkOut?.timestamp || '';
   const serviceCategory = cert.serviceCategory || 'Control de Plagas';
   const sectorType = cert.sectorType || 'Comercial';
-  const verifyToken = encodeVerifyPayload({
+  const verifyToken = cert.verifyToken || encodeVerifyPayload({
     f: cert.folio,
     n: isNom256 ? 'NOM-256-SSA1-2012 (México)' : region.name,
     e: company.name || '',
@@ -130,7 +139,7 @@ function buildPortalCertHTML(cert, data) {
     t: cert.technicianName || ''
   });
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
-  const verifyUrl = verifyToken ? `${baseUrl}#verify=${verifyToken}` : cert.folio;
+  const verifyUrl = verifyToken ? `${baseUrl}#verify=${encodeURIComponent(verifyToken)}` : cert.folio;
   const qrSvg = renderQRCodeSVG(verifyUrl, 86);
 
   return `
@@ -222,15 +231,15 @@ function buildPortalCertHTML(cert, data) {
 
       <div class="doc-signatures">
         <div class="doc-sig-box">
-          ${company.sanitaryOfficerSignature ? `<img src="${company.sanitaryOfficerSignature}" alt="Firma Responsable">` : '<div style="height:44px;"></div>'}
+          ${sanitizeImageSrc(company.sanitaryOfficerSignature) ? `<img src="${sanitizeImageSrc(company.sanitaryOfficerSignature)}" alt="Firma Responsable">` : '<div style="height:44px;"></div>'}
           <div class="doc-sig-line">${escapeHtml(company.sanitaryOfficer || 'Responsable Técnico')}</div>
         </div>
         <div class="doc-sig-box">
-          ${cert.technicianSignature ? `<img src="${cert.technicianSignature}" alt="Firma Técnico">` : '<div style="height:44px;"></div>'}
+          ${sanitizeImageSrc(cert.technicianSignature || cert.techSignature) ? `<img src="${sanitizeImageSrc(cert.technicianSignature || cert.techSignature)}" alt="Firma Técnico">` : '<div style="height:44px;"></div>'}
           <div class="doc-sig-line">${escapeHtml(cert.technicianName || 'Técnico Aplicador')}</div>
         </div>
         <div class="doc-sig-box">
-          ${cert.clientSignature ? `<img src="${cert.clientSignature}" alt="Firma Cliente">` : '<div style="height:44px;"></div>'}
+          ${sanitizeImageSrc(cert.clientSignature) ? `<img src="${sanitizeImageSrc(cert.clientSignature)}" alt="Firma Cliente">` : '<div style="height:44px;"></div>'}
           <div class="doc-sig-line">${escapeHtml(cert.clientSignerName || client.contactName || 'Recibió Cliente')}</div>
         </div>
       </div>
@@ -317,23 +326,26 @@ function buildPortalReportHTML(rep, data) {
         <div class="doc-section">
           <div class="doc-section-title">4. Evidencia Fotográfica (${photos.length})</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;">
-            ${photos.map((ph) => `
+            ${photos.map((ph) => {
+              const safePh = sanitizeImageSrc(ph.dataUrl);
+              return `
               <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;">
-                ${ph.dataUrl ? `<img src="${ph.dataUrl}" alt="${escapeHtml(ph.caption || 'Evidencia')}" style="width:100%;height:120px;object-fit:cover;display:block;">` : ''}
+                ${safePh ? `<img src="${safePh}" alt="${escapeHtml(ph.caption || 'Evidencia')}" style="width:100%;height:120px;object-fit:cover;display:block;">` : ''}
                 ${ph.caption ? `<div style="padding:5px 7px;font-size:10px;">${escapeHtml(ph.caption)}</div>` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         </div>
       ` : ''}
 
       <div class="doc-signatures">
         <div class="doc-sig-box">
-          ${rep.techSignature ? `<img src="${rep.techSignature}" alt="Firma Técnico">` : '<div style="height:44px;"></div>'}
+          ${sanitizeImageSrc(rep.techSignature) ? `<img src="${sanitizeImageSrc(rep.techSignature)}" alt="Firma Técnico">` : '<div style="height:44px;"></div>'}
           <div class="doc-sig-line">${escapeHtml(rep.technicianName || 'Técnico Aplicador')}</div>
         </div>
         <div class="doc-sig-box">
-          ${rep.clientSignature ? `<img src="${rep.clientSignature}" alt="Firma Cliente">` : '<div style="height:44px;"></div>'}
+          ${sanitizeImageSrc(rep.clientSignature) ? `<img src="${sanitizeImageSrc(rep.clientSignature)}" alt="Firma Cliente">` : '<div style="height:44px;"></div>'}
           <div class="doc-sig-line">${escapeHtml(rep.clientSignerName || client.contactName || 'Recibió Cliente')}</div>
         </div>
       </div>
@@ -342,6 +354,8 @@ function buildPortalReportHTML(rep, data) {
 }
 
 function openAuditDocViewer(doc) {
+  const safeDocUrl = sanitizeDocUrl(doc.fileDataUrl);
+  const safeImgUrl = sanitizeImageSrc(doc.fileDataUrl);
   const isPdf = /pdf/i.test(doc.fileMime || '') || /\.pdf$/i.test(doc.fileName || '') || /^data:application\/pdf/i.test(doc.fileDataUrl || '');
   openModal({
     title: doc.title || 'Documento Sanitario',
@@ -352,10 +366,10 @@ function openAuditDocViewer(doc) {
         ${doc.code ? `<span class="mono badge">${escapeHtml(doc.code)}</span>` : ''}
         ${doc.fileName ? `<span class="text-xs text-muted">${escapeHtml(doc.fileName)}</span>` : ''}
       </div>
-      ${doc.fileDataUrl ? (
+      ${safeDocUrl ? (
         isPdf
-          ? `<iframe src="${doc.fileDataUrl}" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`
-          : `<div style="text-align:center;"><img src="${doc.fileDataUrl}" alt="${escapeHtml(doc.title)}" style="max-width:100%;max-height:460px;border-radius:8px;border:1px solid var(--border);object-fit:contain;"></div>`
+          ? `<iframe src="${safeDocUrl}" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`
+          : (safeImgUrl ? `<div style="text-align:center;"><img src="${safeImgUrl}" alt="${escapeHtml(doc.title)}" style="max-width:100%;max-height:460px;border-radius:8px;border:1px solid var(--border);object-fit:contain;"></div>` : '')
       ) : `
         <div class="alert alert-info">
           <div class="text-sm">Este registro no tiene un archivo adjunto cargado todavía. Puedes solicitar una copia directa a tu proveedor.</div>
@@ -363,7 +377,7 @@ function openAuditDocViewer(doc) {
       `}
     `,
     footerHtml: `
-      ${doc.fileDataUrl ? `<a class="btn btn-primary" href="${doc.fileDataUrl}" download="${escapeHtml(doc.fileName || `${doc.title || 'documento'}.pdf`)}">${icon('download', 15)} Descargar Archivo</a>` : ''}
+      ${safeDocUrl ? `<a class="btn btn-primary" href="${safeDocUrl}" download="${escapeHtml(doc.fileName || `${doc.title || 'documento'}.pdf`)}">${icon('download', 15)} Descargar Archivo</a>` : ''}
       <button type="button" class="btn" data-modal-close>Cerrar</button>
     `
   });
@@ -514,8 +528,8 @@ export function renderClientPortalView(root, { data, authMode = 'link', authCred
       <header style="background:var(--surface);border-bottom:var(--frame-width) solid var(--frame-color);position:sticky;top:0;z-index:20;">
         <div style="max-width:1160px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-            ${company.logoDataUrl
-              ? `<img src="${company.logoDataUrl}" alt="${escapeHtml(company.name)}" style="width:42px;height:42px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff;padding:2px;">`
+            ${sanitizeImageSrc(company.logoDataUrl)
+              ? `<img src="${sanitizeImageSrc(company.logoDataUrl)}" alt="${escapeHtml(company.name)}" style="width:42px;height:42px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff;padding:2px;">`
               : `<img src="./assets/plaggo-mark.png" alt="Plaggo MIP" style="width:38px;height:38px;object-fit:contain;">`}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -964,26 +978,10 @@ export function renderClientPortalView(root, { data, authMode = 'link', authCred
       }
 
       data.clientRequests = [res.request, ...(Array.isArray(data.clientRequests) ? data.clientRequests : [])];
-      if (res.companyEmail) {
-        sendCloudEmail({
-          to: res.companyEmail,
-          subject: `${urgency === 'urgente' ? '[URGENTE] ' : ''}${REQUEST_TYPE_LABELS[requestType] || 'Reporte'} — ${res.clientName || client.businessName || 'Cliente'} (${res.request.folio})`,
-          text: [
-            `Hola equipo de ${res.companyName || company.name || ''},`,
-            '',
-            `El cliente "${res.clientName || client.businessName || 'Cliente'}" envió un nuevo reporte desde el Portal de Clientes:`,
-            `Folio: ${res.request.folio}`,
-            `Tipo: ${REQUEST_TYPE_LABELS[requestType] || requestType}`,
-            `Urgencia: ${urgency === 'urgente' ? 'URGENTE' : 'Normal'}`,
-            branchName ? `Sucursal: ${branchName}` : '',
-            senderName ? `Contacto: ${senderName}` : '',
-            '',
-            `Mensaje:`,
-            message,
-            '',
-            `Ingresa a https://plaggo.app -> Clientes -> Solicitudes para atenderlo.`
-          ].filter(Boolean).join('\n'),
-          fromName: 'Plaggo MIP — Portal de Clientes'
+      if (res.request?.id) {
+        sendPublicEventEmail({
+          kind: 'portal_request',
+          requestId: res.request.id
         }).catch(() => {});
       }
       showToast(`¡Enviado! Folio ${res.request.folio}. Tu proveedor ya fue notificado.`, 'ok', 5000);
@@ -1053,7 +1051,7 @@ export function renderClientPortalView(root, { data, authMode = 'link', authCred
   root.querySelectorAll('[data-portal-client-doc]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const doc = clientDocs.find((d) => String(d.id) === String(btn.dataset.portalClientDoc));
-      if (doc) openClientDocViewer(doc);
+      if (doc) openClientDocViewer(doc, { isPortal: true, authCreds });
     });
   });
 }
@@ -1591,7 +1589,7 @@ export async function renderClientDocumentsTab(container, client) {
   container.querySelectorAll('[data-cli-doc-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const doc = docs.find((d) => String(d.id) === String(btn.dataset.cliDocView));
-      if (doc) openClientDocViewer(doc);
+      if (doc) openClientDocViewer(doc, { isPortal: false });
     });
   });
 

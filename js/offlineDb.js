@@ -30,3 +30,18 @@ export async function saveStateToIDB(state) {
     // Silencioso si IndexedDB no está disponible
   }
 }
+
+export async function clearStateFromIDB() {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+    db.close();
+  } catch {
+    // Silencioso si IndexedDB no está disponible
+  }
+}

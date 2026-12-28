@@ -742,6 +742,7 @@ function renderAssistant() {
     const aiCall = invokePlaggoAi({
       message: text,
       history: messages.slice(0, -1).slice(-4).map((m) => ({ role: m.role, text: m.text })),
+      techSessionToken: store.getState().session?.techSessionToken || '',
       context: {
         role: store.getState().role,
         routeLabel: ROUTE_LABELS[currentContext.activeRoute] || 'Resumen y Agenda',

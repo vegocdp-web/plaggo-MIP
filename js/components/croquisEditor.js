@@ -1,7 +1,7 @@
 import { icon } from '../icons.js';
 import { renderQRCodeSVG } from '../qr.js';
 import { store } from '../store.js';
-import { compressImageFile, escapeHtml, formatDate, generateId, renderCompanyContactLine, renderCompanyDocLogo } from '../utils.js';
+import { compressImageFile, escapeHtml, formatDate, generateId, renderCompanyContactLine, renderCompanyDocLogo, sanitizeImageSrc } from '../utils.js';
 import { openDocumentPreviewModal } from './documentExporter.js';
 import { showToast } from './modal.js';
 
@@ -395,8 +395,8 @@ export function renderCroquisSVG(branch, options = {}) {
   return `
     <svg class="croquis-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Croquis de dispositivos MIP">
       <rect width="${W}" height="${H}" fill="#ffffff"/>
-      ${croquis.backgroundDataUrl
-        ? `<image href="${croquis.backgroundDataUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="0.92"/>`
+      ${sanitizeImageSrc(croquis.backgroundDataUrl)
+        ? `<image href="${sanitizeImageSrc(croquis.backgroundDataUrl)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="0.92"/>`
         : `<g opacity="0.72">${gridLines.join('')}</g>`}
       ${roomsSvg}
       ${draftRoomSvg}

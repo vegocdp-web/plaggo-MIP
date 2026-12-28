@@ -16,7 +16,8 @@ import {
   generateDemoFindingPhoto,
   generateId,
   renderCompanyContactLine,
-  renderCompanyDocLogo
+  renderCompanyDocLogo,
+  sanitizeImageSrc
 } from '../utils.js';
 
 const SANITARY_CATEGORIES = [
@@ -439,7 +440,9 @@ export function buildFieldReportPrintableHTML(wo, report) {
   const photos = Array.isArray(report.photos) ? report.photos : [];
   const findings = Array.isArray(report.sanitaryFindings) ? report.sanitaryFindings : [];
   const showCroquis = report.includeCroquis !== false && br && (br.stations?.length > 0 || br.croquis?.backgroundDataUrl || br.croquis?.rooms?.length > 0);
-  const officerSig = tenant.company.sanitaryOfficerSignature || '';
+  const officerSig = sanitizeImageSrc(tenant.company.sanitaryOfficerSignature || '');
+  const safeRepTechSig = sanitizeImageSrc(report.techSignature || '');
+  const safeRepClientSig = sanitizeImageSrc(report.clientSignature || '');
 
   return `
     <div class="nom256-sheet">
@@ -600,12 +603,15 @@ export function buildFieldReportPrintableHTML(wo, report) {
           <div class="nom256-box">
             <div style="font-size:10px;font-weight:700;margin-bottom:4px;">Evidencia Fotográfica de Dispositivos Revisados (${devicePhotos.length}):</div>
             <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;">
-              ${devicePhotos.slice(0, 6).map((p) => `
+              ${devicePhotos.slice(0, 6).map((p) => {
+                const safeDevPh = sanitizeImageSrc(p.dataUrl);
+                return `
                 <div style="border:1px solid #cbd5e1;padding:4px;">
-                  <img src="${p.dataUrl}" alt="${escapeHtml(p.caption)}" style="width:100%;height:78px;object-fit:cover;display:block;">
+                  ${safeDevPh ? `<img src="${safeDevPh}" alt="${escapeHtml(p.caption)}" style="width:100%;height:78px;object-fit:cover;display:block;">` : ''}
                   <div style="font-size:9px;margin-top:3px;"><strong>${escapeHtml(p.stationCode ? `${p.stationCode} · ` : '')}${escapeHtml(p.deviceType || 'Dispositivo')}:</strong> ${escapeHtml(p.caption)}</div>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
           </div>
         ` : ''}
@@ -616,12 +622,15 @@ export function buildFieldReportPrintableHTML(wo, report) {
         <div><strong>Recomendaciones al cliente:</strong> ${escapeHtml(report.recommendations || '—')}</div>
         ${photos.length > 0 ? `
           <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;margin-top:8px;">
-            ${photos.slice(0, 6).map((p) => `
+            ${photos.slice(0, 6).map((p) => {
+              const safePh = sanitizeImageSrc(p.dataUrl);
+              return `
               <div style="border:1px solid #cbd5e1;padding:4px;">
-                <img src="${p.dataUrl}" alt="${escapeHtml(p.caption)}" style="width:100%;height:78px;object-fit:cover;display:block;">
+                ${safePh ? `<img src="${safePh}" alt="${escapeHtml(p.caption)}" style="width:100%;height:78px;object-fit:cover;display:block;">` : ''}
                 <div style="font-size:9px;margin-top:3px;"><strong>${escapeHtml(p.category)}:</strong> ${escapeHtml(p.caption)}</div>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         ` : ''}
       </div>
@@ -635,12 +644,12 @@ export function buildFieldReportPrintableHTML(wo, report) {
           </div>
         ` : ''}
         <div class="doc-sig-box">
-          ${report.techSignature ? `<img src="${report.techSignature}" alt="Firma técnico">` : '<div style="height:44px;"></div>'}
+          ${safeRepTechSig ? `<img src="${safeRepTechSig}" alt="Firma técnico">` : '<div style="height:44px;"></div>'}
           <div class="fw-600">${escapeHtml(tech?.name || 'Técnico')}</div>
           <div class="text-xs text-muted">Técnico Aplicador</div>
         </div>
         <div class="doc-sig-box">
-          ${report.clientSignature ? `<img src="${report.clientSignature}" alt="Firma cliente">` : '<div style="height:44px;"></div>'}
+          ${safeRepClientSig ? `<img src="${safeRepClientSig}" alt="Firma cliente">` : '<div style="height:44px;"></div>'}
           <div class="fw-600">${escapeHtml(report.clientSignerName || 'Cliente')}</div>
           <div class="text-xs text-muted">${escapeHtml(report.clientSignerRole || 'Recepción en sitio')}</div>
         </div>
@@ -1474,9 +1483,11 @@ export function renderFieldReport(container, { navigate, params = {} }) {
           <div style="margin-top:12px;">
             <div class="text-xs fw-700" style="margin-bottom:6px;">Imágenes de Estaciones y Dispositivos Revisados (${draft.devicePhotos.length})</div>
             <div class="photo-grid">
-              ${draft.devicePhotos.map((p, idx) => `
+              ${draft.devicePhotos.map((p, idx) => {
+                const safeDevImg = sanitizeImageSrc(p.dataUrl);
+                return `
                 <div class="photo-card">
-                  <img src="${p.dataUrl}" alt="Dispositivo ${idx + 1}">
+                  ${safeDevImg ? `<img src="${safeDevImg}" alt="Dispositivo ${idx + 1}">` : ''}
                   <div class="photo-card-body">
                     <input class="input" data-dev-photo-caption="${idx}" value="${escapeHtml(p.caption)}" placeholder="Ej. Cebadero CEB-01 limpio" style="margin-bottom:6px;">
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1491,7 +1502,8 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                     </div>
                   </div>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
           </div>
         ` : ''}
@@ -1512,9 +1524,11 @@ export function renderFieldReport(container, { navigate, params = {} }) {
 
         ${draft.photos.length > 0 ? `
           <div class="photo-grid" style="margin-top:10px;">
-            ${draft.photos.map((p, idx) => `
+            ${draft.photos.map((p, idx) => {
+              const safeEvImg = sanitizeImageSrc(p.dataUrl);
+              return `
               <div class="photo-card">
-                <img src="${p.dataUrl}" alt="Evidencia ${idx + 1}">
+                ${safeEvImg ? `<img src="${safeEvImg}" alt="Evidencia ${idx + 1}">` : ''}
                 <div class="photo-card-body">
                   <input class="input" data-photo-caption="${idx}" value="${escapeHtml(p.caption)}" style="margin-bottom:6px;">
                   <div style="display:flex;gap:6px;">
@@ -1525,7 +1539,8 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                   </div>
                 </div>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         ` : '<div class="text-xs text-muted" style="margin-top:6px;">Opcional: agrega fotos de grietas, humedad, coladeras u otras fallas detectadas.</div>'}
       </div>

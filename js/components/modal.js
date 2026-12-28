@@ -81,13 +81,37 @@ export function showToast(message, type = 'info', duration = 3800) {
   }, duration);
 }
 
+function sanitizePrintHtml(rawHtml) {
+  const html = String(rawHtml || '');
+  if (typeof DOMParser === 'undefined') return html;
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, iframe, object, embed, form, meta, base, link[rel="import"]').forEach((el) => el.remove());
+    doc.querySelectorAll('*').forEach((el) => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || '').trim();
+        if (name.startsWith('on') || name === 'srcdoc') {
+          el.removeAttribute(attr.name);
+        } else if ((name === 'src' || name === 'href' || name === 'xlink:href') && /^\s*(javascript|vbscript|data:text\/html)/i.test(val)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    });
+    return doc.body.innerHTML;
+  } catch {
+    return html;
+  }
+}
+
 export function printDocument(htmlContent, docTitle = 'Documento MIP') {
   const printRoot = document.getElementById('print-root');
   if (!printRoot) return;
   const prevTitle = document.title;
   document.title = docTitle;
-  const isLandscape = /cert-landscape/.test(htmlContent);
-  printRoot.innerHTML = `${isLandscape ? '<style>@page { size: letter landscape; margin: 8mm; }</style>' : ''}${htmlContent}`;
+  const safeHtml = sanitizePrintHtml(htmlContent);
+  const isLandscape = /cert-landscape/.test(safeHtml);
+  printRoot.innerHTML = `${isLandscape ? '<style>@page { size: letter landscape; margin: 8mm; }</style>' : ''}${safeHtml}`;
   window.print();
   setTimeout(() => {
     document.title = prevTitle;

@@ -1,23 +1,19 @@
-// ============================================================================
-// Plaggo MIP — Edge Function: service-reminders
-// Envía automáticamente por correo (Resend) un recordatorio ~24 h antes de
-// cada Orden de Trabajo programada, con botón directo "Confirmar servicio"
-// (https://plaggo.app/#confirm=<TOKEN>).
-//
-// Variables de entorno en Supabase (ya configuradas para send-email):
-//   - SUPABASE_URL
-//   - SUPABASE_SERVICE_ROLE_KEY
-//   - RESEND_API_KEY
-//   - RESEND_FROM_EMAIL (ej. notificaciones@plaggo.app)
-//   - APP_BASE_URL (opcional, default https://plaggo.app)
-// ============================================================================
-
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Origin': 'https://plaggo.app',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
+
+function constantTimeEquals(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
 
 function escapeHtml(str: string): string {
   return String(str || '')
@@ -41,9 +37,30 @@ function formatReadableDate(iso: string): string {
   return `${d} ${months[(m - 1) % 12]} ${y}`;
 }
 
+function isTenantSubscriptionLive(tenant: Record<string, any>): boolean {
+  const status = String(tenant?.plan_status || 'trial');
+  const now = Date.now();
+  if (status === 'suspended') return false;
+  if (status === 'trial') {
+    const exp = tenant?.trial_ends_at ? new Date(tenant.trial_ends_at).getTime() : 0;
+    return exp > now;
+  }
+  if (status === 'active') {
+    if (!tenant?.subscription_ends_at) return true;
+    return new Date(tenant.subscription_ends_at).getTime() > now;
+  }
+  return false;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ ok: false, error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   try {
@@ -70,18 +87,50 @@ Deno.serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    const targetDateISO = getTomorrowDateISO(-6); // Mañana (hora Centro México por defecto)
+    const providedCronSecret = (req.headers.get('x-cron-secret') || '').trim();
+    const { data: expectedSecret } = await sb.rpc('get_internal_secret', {
+      p_secret_key: 'cron_service_reminders_token',
+    });
 
-    // Permitir opcionalmente enviar a una fecha específica si se invoca manualmente
+    const isCronCaller = Boolean(
+      providedCronSecret &&
+      typeof expectedSecret === 'string' &&
+      constantTimeEquals(providedCronSecret, expectedSecret)
+    );
+
+    let isSuperAdminCaller = false;
+    if (!isCronCaller) {
+      const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+      if (jwt) {
+        const { data: uRes } = await sb.auth.getUser(jwt);
+        if (uRes?.user) {
+          const { data: prof } = await sb
+            .from('profiles')
+            .select('active, is_super_admin')
+            .eq('id', uRes.user.id)
+            .maybeSingle();
+          isSuperAdminCaller = Boolean(prof?.active && prof?.is_super_admin);
+        }
+      }
+    }
+
+    if (!isCronCaller && !isSuperAdminCaller) {
+      return new Response(JSON.stringify({ ok: false, error: 'No autorizado.' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const targetDateISO = getTomorrowDateISO(-6);
     let bodyTargetDate = '';
-    if (req.method === 'POST') {
+    if (isSuperAdminCaller) {
       try {
         const body = await req.json();
         if (body?.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(String(body.targetDate))) {
           bodyTargetDate = String(body.targetDate);
         }
       } catch {
-        // Sin body JSON
+        // Ignore empty JSON
       }
     }
     const checkDate = bodyTargetDate || targetDateISO;
@@ -101,12 +150,10 @@ Deno.serve(async (req) => {
     let sent = 0;
     let skipped = 0;
     const errors: Array<{ workOrderId: string; error: string }> = [];
-
     const nowIso = new Date().toISOString();
 
     for (const tenant of tenants || []) {
-      const status = String(tenant.plan_status || 'trial');
-      if (status === 'suspended') continue;
+      if (!isTenantSubscriptionLive(tenant)) continue;
 
       const { data: records } = await sb
         .from('tenant_records')
@@ -161,7 +208,6 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        // Verificar si ya se envió recordatorio para esta OT
         let { data: sc } = await sb
           .from('service_confirmations')
           .select('id, token, status, reminder_email_sent_at')
@@ -251,7 +297,7 @@ Deno.serve(async (req) => {
           </div>
         `;
 
-        const cleanFromName = companyName.replace(/[<>]/g, '').trim() || 'Plaggo MIP';
+        const cleanFromName = `${companyName.replace(/[<>"]/g, '').trim() || 'Empresa MIP'} (vía Plaggo MIP)`;
         const fromHeader = defaultFrom.includes('<') ? defaultFrom : `${cleanFromName} <${defaultFrom}>`;
 
         const resendRes = await fetch('https://api.resend.com/emails', {

@@ -45,6 +45,7 @@ import {
   fetchAdminInvitePublic,
   fetchClientPortalByToken,
   fetchMyPaymentProofs,
+  fetchPublicCertificateVerification,
   fetchPublicQuoteByToken,
   fetchPublicServiceConfirmation,
   fetchTenantClientPortals,
@@ -90,6 +91,25 @@ let dismissedAnnouncementText = '';
 let myPaymentProofs = [];
 let myPaymentProofsLoadedFor = '';
 
+function buildStripeCheckoutUrl(baseUrl, tenant, session) {
+  const raw = String(baseUrl || '').trim();
+  if (!raw || raw === '#') return '#';
+  try {
+    const url = new URL(raw);
+    const tid = String(tenant?.id || session?.tenantId || '').trim();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tid)) {
+      url.searchParams.set('client_reference_id', tid);
+    }
+    const email = String(session?.email || tenant?.company?.email || '').trim();
+    if (email && email.includes('@')) {
+      url.searchParams.set('prefilled_email', email);
+    }
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, preselectPlanId = null) {
   const sess = store.getState().session;
   if (!sess?.isCloud) {
@@ -126,7 +146,7 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
                 <span class="fw-700" style="font-size:22px;color:var(--primary);letter-spacing:-0.02em;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 0 })}</span>
                 <span class="text-xs text-muted"> MXN / mes + IVA</span>
               </div>
-              <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'} btn-sm" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer" data-stripe-plan-link="${escapeHtml(p.id)}">${icon('credit-card', 13)} Suscribirme con Stripe</a>
+              <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'} btn-sm" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(buildStripeCheckoutUrl(p.stripeUrl, tenant, sess))}" target="_blank" rel="noopener noreferrer" data-stripe-plan-link="${escapeHtml(p.id)}">${icon('credit-card', 13)} Suscribirme con Stripe</a>
               <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:4px;">
                 ${(p.features || []).map((ft) => `<div class="text-xs" style="display:flex;align-items:flex-start;gap:5px;color:var(--text-secondary);"><span style="color:#16a34a;font-weight:800;">✓</span><span>${escapeHtml(ft)}</span></div>`).join('')}
               </div>
@@ -1009,9 +1029,16 @@ function renderLogin(root) {
   });
 }
 
-function renderPublicCertificateVerification(root, token) {
-  const data = decodeVerifyPayload(token);
-  if (!data || !data.f) {
+async function renderPublicCertificateVerification(root, token) {
+  const cleanToken = decodeURIComponent(String(token || '').trim());
+  const attachGoHome = () => {
+    root.querySelector('#verify-go-home')?.addEventListener('click', () => {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      renderApp();
+    });
+  };
+
+  if (!cleanToken) {
     root.innerHTML = `
       <div class="login-screen">
         <div class="login-card" style="max-width:480px;text-align:center;">
@@ -1021,38 +1048,121 @@ function renderPublicCertificateVerification(root, token) {
         </div>
       </div>
     `;
-  } else {
+    attachGoHome();
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="login-screen">
+      <div class="login-card" style="max-width:480px;text-align:center;">
+        <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" style="width:42px;height:42px;margin:0 auto 10px;">
+        <h3 style="margin-bottom:6px;">Verificando autenticidad en Plaggo MIP...</h3>
+        <p class="text-sm text-secondary">Consultando el registro oficial del certificado en la nube.</p>
+      </div>
+    </div>
+  `;
+
+  const isOpaqueHexToken = /^[a-f0-9]{24,64}$/i.test(cleanToken);
+  const legacyDecoded = isOpaqueHexToken ? null : decodeVerifyPayload(cleanToken);
+
+  let verifiedData = null;
+  const cloudRes = await fetchPublicCertificateVerification(
+    isOpaqueHexToken
+      ? { token: cleanToken }
+      : { legacyFolio: legacyDecoded?.f || '', legacyCompany: legacyDecoded?.e || '' }
+  );
+
+  if (cloudRes?.ok && cloudRes?.certificate) {
+    const c = cloudRes.certificate;
+    const isMx = String(c.regionCode || 'MX').toUpperCase() === 'MX';
+    verifiedData = {
+      f: c.folio,
+      n: isMx ? 'NOM-256-SSA1-2012 (México)' : `Registro Oficial (${c.regionCode})`,
+      e: c.companyName || '—',
+      l: c.sanitaryLicense || '—',
+      r: c.companyTaxId || '—',
+      c: c.clientName || '—',
+      b: c.branchName || 'Matriz',
+      s: `${c.serviceCategory || 'Control de Plagas'} (${c.sectorType || 'Comercial'})`,
+      p: [Array.isArray(c.pestTargets) ? c.pestTargets.join(', ') : '', c.otherPests || ''].filter(Boolean).join(', ') || 'General',
+      i: formatDate(c.issuedAt),
+      v: formatDate(c.nextServiceDate),
+      o: `${c.sanitaryOfficer || '—'}${c.sanitaryOfficerId ? ` (${c.sanitaryOfficerId})` : ''}`,
+      t: c.technicianName || '—'
+    };
+  } else if (isLocalDevCheck()) {
+    for (const t of store.getState().tenants || []) {
+      const hit = (t.certificates || []).find((cert) =>
+        (isOpaqueHexToken && cert.verifyToken === cleanToken) ||
+        (legacyDecoded?.f && cert.folio === legacyDecoded.f && t.company?.name === legacyDecoded.e)
+      );
+      if (hit) {
+        const cli = (t.clients || []).find((x) => x.id === hit.clientId);
+        const br = cli?.branches?.find((x) => x.id === hit.branchId);
+        verifiedData = {
+          f: hit.folio,
+          n: 'Certificado Demo Local',
+          e: t.company?.name || '—',
+          l: t.company?.sanitaryLicense || '—',
+          r: t.company?.taxId || '—',
+          c: cli?.businessName || '—',
+          b: br?.name || 'Matriz',
+          s: `${hit.serviceCategory || 'Control de Plagas'} (${hit.sectorType || 'Comercial'})`,
+          p: (hit.pestTargets || []).join(', ') || 'General',
+          i: formatDate(hit.issuedAt),
+          v: formatDate(hit.nextServiceDate),
+          o: t.company?.sanitaryOfficer || '—',
+          t: hit.technicianName || '—'
+        };
+        break;
+      }
+    }
+  }
+
+  if (!verifiedData) {
     root.innerHTML = `
       <div class="login-screen" style="padding:18px;">
-        <div class="login-card" style="max-width:540px;width:100%;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
-            <span class="badge badge-ok" style="font-size:12px;padding:5px 10px;">${icon('shield-check', 14)} CERTIFICADO VERIFICADO</span>
-            <span class="mono fw-700" style="font-size:16px;color:var(--primary);">${escapeHtml(data.f)}</span>
-          </div>
-          <div class="text-xs fw-700 text-muted" style="margin-bottom:10px;">${escapeHtml(data.n || 'NOM-256-SSA1-2012')}</div>
-
-          <div class="card" style="background:var(--surface-alt);margin-bottom:12px;padding:12px;">
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Empresa Emisora:</strong> ${escapeHtml(data.e || '—')}</div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Licencia Sanitaria:</strong> <span class="mono">${escapeHtml(data.l || '—')}</span></div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>RFC / ID Fiscal:</strong> <span class="mono">${escapeHtml(data.r || '—')}</span></div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Establecimiento / Cliente:</strong> ${escapeHtml(data.c || '—')} (${escapeHtml(data.b || '—')})</div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Tipo de Servicio:</strong> ${escapeHtml(data.s || 'Control de Plagas')}</div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Plagas Objetivo:</strong> ${escapeHtml(data.p || 'General')}</div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Fecha de Expedición:</strong> ${escapeHtml(data.i || '—')}</div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Vigencia / Próximo Servicio:</strong> <strong style="color:var(--ok);">${escapeHtml(data.v || '—')}</strong></div>
-            <div class="text-sm" style="margin-bottom:6px;"><strong>Responsable Sanitario:</strong> ${escapeHtml(data.o || '—')}</div>
-            <div class="text-sm"><strong>Técnico Aplicador:</strong> ${escapeHtml(data.t || '—')}</div>
-          </div>
-
-          <button type="button" class="btn btn-block" id="verify-go-home">Ir al Sistema Plaggo MIP</button>
+        <div class="login-card" style="max-width:500px;text-align:center;">
+          <span class="badge badge-danger" style="font-size:12px;padding:5px 10px;margin-bottom:10px;">CERTIFICADO NO VERIFICADO</span>
+          <h2 style="margin-bottom:8px;">No existe registro oficial para este código</h2>
+          <p class="text-sm text-secondary" style="margin-bottom:16px;">
+            ${escapeHtml(cloudRes?.error || 'Este certificado no se encuentra registrado, fue dado de baja o el código QR fue alterado.')}
+          </p>
+          <button type="button" class="btn btn-primary" id="verify-go-home">Ir a Plaggo MIP</button>
         </div>
       </div>
     `;
+    attachGoHome();
+    return;
   }
-  root.querySelector('#verify-go-home')?.addEventListener('click', () => {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    renderApp();
-  });
+
+  root.innerHTML = `
+    <div class="login-screen" style="padding:18px;">
+      <div class="login-card" style="max-width:540px;width:100%;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+          <span class="badge badge-ok" style="font-size:12px;padding:5px 10px;">${icon('shield-check', 14)} CERTIFICADO VERIFICADO EN PLAGGO MIP</span>
+          <span class="mono fw-700" style="font-size:16px;color:var(--primary);">${escapeHtml(verifiedData.f)}</span>
+        </div>
+        <div class="text-xs fw-700 text-muted" style="margin-bottom:10px;">${escapeHtml(verifiedData.n || 'NOM-256-SSA1-2012')}</div>
+
+        <div class="card" style="background:var(--surface-alt);margin-bottom:12px;padding:12px;">
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Empresa Emisora:</strong> ${escapeHtml(verifiedData.e)}</div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Licencia Sanitaria:</strong> <span class="mono">${escapeHtml(verifiedData.l)}</span></div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>RFC / ID Fiscal:</strong> <span class="mono">${escapeHtml(verifiedData.r)}</span></div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Establecimiento / Cliente:</strong> ${escapeHtml(verifiedData.c)} (${escapeHtml(verifiedData.b)})</div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Tipo de Servicio:</strong> ${escapeHtml(verifiedData.s)}</div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Plagas Objetivo:</strong> ${escapeHtml(verifiedData.p)}</div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Fecha de Expedición:</strong> ${escapeHtml(verifiedData.i)}</div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Vigencia / Próximo Servicio:</strong> <strong style="color:var(--ok);">${escapeHtml(verifiedData.v)}</strong></div>
+          <div class="text-sm" style="margin-bottom:6px;"><strong>Responsable Sanitario:</strong> ${escapeHtml(verifiedData.o)}</div>
+          <div class="text-sm"><strong>Técnico Aplicador:</strong> ${escapeHtml(verifiedData.t)}</div>
+        </div>
+
+        <button type="button" class="btn btn-block" id="verify-go-home">Ir al Sistema Plaggo MIP</button>
+      </div>
+    </div>
+  `;
+  attachGoHome();
 }
 
 function renderApp() {
@@ -1256,7 +1366,7 @@ function renderApp() {
                         <span class="fw-700" style="font-size:26px;color:var(--primary);letter-spacing:-0.02em;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 0 })}</span>
                         <span class="text-xs text-muted"> MXN / mes + IVA</span>
                       </div>
-                      <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'}" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 14)} Suscribirme ahora</a>
+                      <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'}" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(buildStripeCheckoutUrl(p.stripeUrl, tenant, state.session))}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 14)} Suscribirme ahora</a>
                       <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;display:flex;flex-direction:column;gap:5px;">
                         ${(p.features || []).map((ft) => `<div class="text-xs" style="display:flex;align-items:flex-start;gap:6px;color:var(--text-secondary);"><span style="color:#16a34a;font-weight:800;">✓</span><span>${escapeHtml(ft)}</span></div>`).join('')}
                       </div>
@@ -1644,24 +1754,24 @@ function renderApp() {
           if (isCloudNow) {
             const listRes = await fetchTenantClientPortals();
             const existing = (listRes?.portals || []).find((p) => p.client_id === cli.id);
-            if (existing?.token && existing.active) {
-              token = existing.token;
+            if (existing?.access_token && existing.enabled) {
+              token = existing.access_token;
             } else {
               const up = await upsertCloudClientPortal({
                 clientId: cli.id,
                 clientName: cli.businessName,
-                active: true,
+                enabled: true,
                 requirePin: false,
                 showBilling: existing?.show_billing ?? false,
                 showTrends: existing?.show_trends ?? true
               });
-              if (!up?.ok || !up.portal?.token) {
+              if (!up?.ok || !up.portal?.access_token) {
                 btn.disabled = false;
                 btn.innerHTML = `${icon('external-link', 14)} Abrir Portal`;
                 showToast(up?.error || 'No se pudo abrir el portal.', 'danger');
                 return;
               }
-              token = up.portal.token;
+              token = up.portal.access_token;
             }
           } else if (!token) {
             const arr = new Uint8Array(12);

@@ -10,7 +10,7 @@ import {
 import { closeModal, openModal, showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
-import { escapeHtml, formatDate, formatDateTime, renderCompanyContactLine, renderCompanyDocLogo } from '../utils.js';
+import { escapeHtml, formatDate, formatDateTime, renderCompanyContactLine, renderCompanyDocLogo, sanitizeDocUrl } from '../utils.js';
 
 function openAddDocumentModal(onSaved, existingDoc = null) {
   const tenant = store.getActiveTenant();
@@ -649,7 +649,7 @@ export function renderAuditFolder(container) {
   container.querySelectorAll('[data-dl-audit-doc]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const doc = tenant.auditDocuments.find((d) => d.id === btn.dataset.dlAuditDoc);
-      if (!doc?.fileDataUrl) return;
+      if (!doc?.fileDataUrl || !sanitizeDocUrl(doc.fileDataUrl)) return;
       const a = document.createElement('a');
       a.href = doc.fileDataUrl;
       a.download = doc.fileName || `${doc.title}.pdf`;

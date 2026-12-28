@@ -8,7 +8,7 @@ import { openModal, showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
 import { createOrGetServiceConfirmationLink } from '../supabaseClient.js';
-import { buildWhatsAppUrl, escapeHtml, formatDate, formatDateTime } from '../utils.js';
+import { buildWhatsAppUrl, escapeHtml, formatDate, formatDateTime, sanitizeImageSrc } from '../utils.js';
 
 export function buildServiceConfirmUrl(token) {
   const base = `${window.location.origin}${window.location.pathname.replace(/\/index\.html$/i, '/')}`;
@@ -175,8 +175,8 @@ export function renderPublicServiceConfirmView(root, { data, onRespond }) {
       <div class="login-shell">
         <div class="login-card view-enter" style="max-width:480px;">
           <header class="login-head" style="margin-bottom:18px;">
-            ${company.logoDataUrl
-              ? `<img src="${escapeHtml(company.logoDataUrl)}" alt="${escapeHtml(company.name || '')}" style="max-height:46px;max-width:190px;object-fit:contain;margin:0 auto 10px;display:block;">`
+            ${sanitizeImageSrc(company.logoDataUrl)
+              ? `<img src="${sanitizeImageSrc(company.logoDataUrl)}" alt="${escapeHtml(company.name || '')}" style="max-height:46px;max-width:190px;object-fit:contain;margin:0 auto 10px;display:block;">`
               : `<div class="login-brand-row" style="margin-bottom:6px;">
                    <img src="./assets/plaggo-mark.png" alt="Plaggo MIP" class="login-brand-mark">
                    <span class="login-brand-name">${escapeHtml(company.name || 'Empresa MIP')}</span>

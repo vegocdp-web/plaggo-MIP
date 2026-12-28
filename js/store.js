@@ -1,4 +1,4 @@
-import { saveStateToIDB } from './offlineDb.js';
+import { clearStateFromIDB, saveStateToIDB } from './offlineDb.js';
 import { getCountryConfig, getEffectiveRegion } from './regions.js';
 import { createSeedState } from './seedData.js';
 import {
@@ -13,11 +13,12 @@ import {
   refreshTechnicianCloud,
   saveCloudCompanyConfig,
   signOutCloud,
+  signOutTechnicianCloud,
   syncCloudTenantState,
   syncTechnicianCloudRecords,
   upsertCloudRecord
 } from './supabaseClient.js';
-import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
+import { addDaysISO, calcTotals, frequencyToDays, generateId, generateVerifyToken, nextFolio, todayISO } from './utils.js';
 
 export const PLAN_TIERS = {
   micro: {
@@ -355,7 +356,12 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
           return;
         }
       } else {
-        res = await syncCloudTenantState(this.state.session.tenantId, tenant, this.state.session.userId);
+        res = await syncCloudTenantState(
+          this.state.session.tenantId,
+          tenant,
+          this.state.session.userId,
+          (col) => this.canSyncCollection(col)
+        );
       }
       this.cloudSyncState = res?.ok ? 'synced' : 'error';
       this.notify();
@@ -1076,12 +1082,32 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
   }
 
   logout() {
-    if (this.state.session?.isCloud && !this.state.session?.isCloudTech) {
-      signOutCloud();
+    clearTimeout(this.cloudSyncTimer);
+    const prevSession = this.state.session;
+    if (prevSession?.isCloud) {
+      if (prevSession.isCloudTech && prevSession.techSessionToken) {
+        signOutTechnicianCloud(prevSession.techSessionToken).catch(() => {});
+      } else {
+        signOutCloud().catch(() => {});
+      }
     }
-    this.state.session = null;
+    const freshSeed = createSeedState();
+    for (const t of freshSeed.tenants) this.ensureCroquisMigration(t);
+    freshSeed.session = null;
+    this.state = freshSeed;
     this.cloudSyncState = 'idle';
-    this.persist();
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+    try {
+      sessionStorage.clear();
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+    clearStateFromIDB().catch(() => {});
+    this.notify();
   }
 
   setCurrentTechnician(techId) {
@@ -1197,6 +1223,32 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     const perms = this.getAdminPermissions();
     if (perms.fullAccess) return true;
     return perms.actions?.[actionKey] !== false;
+  }
+
+  canSyncCollection(collection) {
+    if (this.isPrimaryAdmin()) return true;
+    if (collection === '__company__') {
+      return this.canAccessRoute('teamSettings') || this.canAccessRoute('customization');
+    }
+    switch (collection) {
+      case 'clients': return this.canAccessRoute('clients');
+      case 'quotes': return this.canAccessRoute('quotes');
+      case 'workOrders': return this.canAccessRoute('workOrders') || this.canAccessRoute('fieldReport');
+      case 'serviceReports': return this.canAccessRoute('fieldReport') || this.canAccessRoute('workOrders');
+      case 'certificates': return this.canAccessRoute('certificates') || this.canAccessRoute('fieldReport');
+      case 'inventory':
+      case 'inventoryMovements':
+      case 'kardex':
+      case 'labCatalogCustom':
+        return this.canAccessRoute('inventory') || this.canAccessRoute('workOrders') || this.canAccessRoute('fieldReport');
+      case 'invoices': return this.canAccessRoute('billing') || this.canAccessRoute('quotes');
+      case 'auditDocuments':
+      case 'archivedDocuments':
+        return this.canAccessRoute('auditFolder') || this.canAccessRoute('certificates') || this.canAccessRoute('fieldReport') || this.canAccessRoute('quotes') || this.canAccessRoute('workOrders');
+      case 'serviceCatalog': return this.canAccessRoute('quotes') || this.canAccessRoute('teamSettings');
+      case 'trashBin': return this.canPerformAction('deleteRecords');
+      default: return false;
+    }
   }
 
   getAdminQuota() {
@@ -1894,6 +1946,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
       clientSignerName: reportInput.clientSignerName || client?.contactName || 'Encargado en sitio',
       clientSignerRole: reportInput.clientSignerRole || 'Responsable de Sucursal',
       clientSignature: reportInput.clientSignature || '',
+      verifyToken: generateVerifyToken(),
       qrPayload: `PLAGGO|${region.code}|${certFolio}|${client?.taxId || 'SIN-ID'}`,
       lastEditedByAdminAt: null
     };
@@ -1901,6 +1954,9 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     completedReport.certificateId = certId;
     tenant.serviceReports.unshift(completedReport);
     tenant.certificates.unshift(certificate);
+    this.upsertCloudIfOnline('workOrders', wo);
+    this.upsertCloudIfOnline('serviceReports', completedReport);
+    this.upsertCloudIfOnline('certificates', certificate);
 
     // Registro automático en Facturación y Cobranza usando impuesto del país activo (sin duplicar si la cotización ya generó factura al aprobarse)
     const quote = wo.quoteId ? tenant.quotes.find((q) => q.id === wo.quoteId) : null;
@@ -2004,7 +2060,11 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     if (this.state.role !== 'admin') return null;
     const cert = this.getActiveTenant().certificates.find((c) => c.id === certId);
     if (!cert) return null;
-    Object.assign(cert, patch, { lastEditedByAdminAt: new Date().toISOString() });
+    Object.assign(cert, patch, {
+      verifyToken: cert.verifyToken || generateVerifyToken(),
+      lastEditedByAdminAt: new Date().toISOString()
+    });
+    this.upsertCloudIfOnline('certificates', cert);
     this.persist();
     return cert;
   }
@@ -2045,6 +2105,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
       clientSignerName: certInput.clientSignerName || client?.contactName || 'Encargado en sitio',
       clientSignerRole: certInput.clientSignerRole || 'Responsable de Sucursal',
       clientSignature: certInput.clientSignature || '',
+      verifyToken: certInput.verifyToken || generateVerifyToken(),
       qrPayload: `PLAGGO|${region.code}|${certFolio}|${client?.taxId || 'SIN-ID'}`,
       lastEditedByAdminAt: null
     };
@@ -2055,6 +2116,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     }
 
     tenant.certificates.unshift(cert);
+    this.upsertCloudIfOnline('certificates', cert);
     this.persist();
     return cert;
   }

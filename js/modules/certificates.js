@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { renderQRCodeSVG } from '../qr.js';
 import { APPLICATION_METHODS, NOM256_PEST_OPTIONS } from '../seedData.js';
 import { store } from '../store.js';
-import { addDaysISO, buildWhatsAppUrl, EMAIL_PROVIDERS, encodeVerifyPayload, escapeHtml, formatDate, formatDateTime, formatTimeShort, renderCompanyContactLine, renderCompanyDocLogo, todayISO } from '../utils.js';
+import { addDaysISO, buildWhatsAppUrl, EMAIL_PROVIDERS, encodeVerifyPayload, escapeHtml, formatDate, formatDateTime, formatTimeShort, renderCompanyContactLine, renderCompanyDocLogo, sanitizeImageSrc, todayISO } from '../utils.js';
 
 let selectedCertId = null;
 let filterClientId = 'Todos';
@@ -26,7 +26,7 @@ function buildCertificateHTML(cert) {
   const devCount = cert.devicesCount ?? ((rep?.stationReadings || []).length || (rep?.devicesExecuted || []).length || 0);
   const serviceCategory = cert.serviceCategory || 'Control de Plagas';
   const sectorType = cert.sectorType || 'Comercial';
-  const verifyToken = encodeVerifyPayload({
+  const verifyToken = cert.verifyToken || encodeVerifyPayload({
     f: cert.folio,
     n: isNom256 ? 'NOM-256-SSA1-2012 (México)' : region.name,
     e: tenant.company.name,
@@ -42,7 +42,7 @@ function buildCertificateHTML(cert) {
     t: cert.technicianName || ''
   });
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
-  const verifyUrl = verifyToken ? `${baseUrl}#verify=${verifyToken}` : cert.folio;
+  const verifyUrl = verifyToken ? `${baseUrl}#verify=${encodeURIComponent(verifyToken)}` : cert.folio;
   const qrSvg = renderQRCodeSVG(verifyUrl, 92);
 
   return `
@@ -149,22 +149,23 @@ function buildCertificateHTML(cert) {
 
       ${(() => {
         const techObj = rep ? tenant.technicians.find((t) => t.id === rep.technicianId) : tenant.technicians.find((t) => t.name === cert.technicianName);
-        const techSig = cert.techSignature || techObj?.signatureDataUrl || '';
-        const officerSig = tenant.company.sanitaryOfficerSignature || '';
+        const safeTechSig = sanitizeImageSrc(cert.techSignature || techObj?.signatureDataUrl || '');
+        const safeOfficerSig = sanitizeImageSrc(tenant.company.sanitaryOfficerSignature || '');
+        const safeClientSig = sanitizeImageSrc(cert.clientSignature || '');
         return `
           <div class="doc-sigs">
             <div class="doc-sig-box">
-              ${officerSig ? `<img src="${officerSig}" alt="Firma responsable sanitario">` : '<div style="height:40px;"></div>'}
+              ${safeOfficerSig ? `<img src="${safeOfficerSig}" alt="Firma responsable sanitario">` : '<div style="height:40px;"></div>'}
               <div class="fw-600" style="font-size:11.5px;">${escapeHtml(tenant.company.sanitaryOfficer || 'Responsable Sanitario')}</div>
               <div class="text-xs text-muted">Nombre y Firma del Responsable Sanitario (${escapeHtml(tenant.company.sanitaryOfficerId || region.authorityName)})</div>
             </div>
             <div class="doc-sig-box">
-              ${techSig ? `<img src="${techSig}" alt="Firma técnico aplicador">` : '<div style="height:40px;"></div>'}
+              ${safeTechSig ? `<img src="${safeTechSig}" alt="Firma técnico aplicador">` : '<div style="height:40px;"></div>'}
               <div class="fw-600" style="font-size:11.5px;">${escapeHtml(cert.technicianName || 'Técnico Aplicador')}</div>
               <div class="text-xs text-muted">Nombre y Firma del Técnico Aplicador</div>
             </div>
             <div class="doc-sig-box">
-              ${cert.clientSignature ? `<img src="${cert.clientSignature}" alt="Firma cliente">` : '<div style="height:40px;"></div>'}
+              ${safeClientSig ? `<img src="${safeClientSig}" alt="Firma cliente">` : '<div style="height:40px;"></div>'}
               <div class="fw-600" style="font-size:11.5px;">${escapeHtml(cert.clientSignerName || 'Encargado en Sitio')}</div>
               <div class="text-xs text-muted">${escapeHtml(cert.clientSignerRole || 'Cliente')} &bull; Recibí de Conformidad</div>
             </div>

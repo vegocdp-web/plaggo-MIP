@@ -14,6 +14,7 @@ import {
   formatTimeShort,
   getWorkOrderActivityAlert,
   hasScheduleOverlap,
+  sanitizeImageSrc,
   todayISO
 } from '../utils.js';
 
@@ -161,8 +162,8 @@ export function renderDashboard(container, { navigate, params = {} }) {
           <div class="brand-slogan">El cerebro digital de tu empresa MIP.</div>
         </div>
         <div class="dash-header-divider dash-company-head">
-          ${tenant.company.logoDataUrl
-            ? `<img src="${escapeHtml(tenant.company.logoDataUrl)}" alt="${escapeHtml(tenant.company.name)}" class="dash-company-logo">`
+          ${sanitizeImageSrc(tenant.company.logoDataUrl)
+            ? `<img src="${sanitizeImageSrc(tenant.company.logoDataUrl)}" alt="${escapeHtml(tenant.company.name)}" class="dash-company-logo">`
             : `<button type="button" class="dash-company-logo-empty" data-nav="teamSettings" title="Subir logotipo de tu empresa">+ Logo</button>`}
           <div>
             <h2 style="margin:0;">Resumen Operativo — ${escapeHtml(tenant.company.name)}</h2>

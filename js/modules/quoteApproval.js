@@ -2,7 +2,7 @@ import { showToast } from '../components/modal.js';
 import { icon } from '../icons.js';
 import { getCountryConfig } from '../regions.js';
 import { store } from '../store.js';
-import { respondPublicQuote, sendCloudEmail } from '../supabaseClient.js';
+import { respondPublicQuote, sendPublicEventEmail } from '../supabaseClient.js';
 import {
   buildWhatsAppUrl,
   calcTotals,
@@ -298,24 +298,11 @@ export function renderPublicQuoteView(root, { payload, isLocal = false, onBack }
       return;
     }
 
-    // Notificar por correo a la empresa de fumigación si tiene correo configurado
-    if (res.companyEmail) {
-      sendCloudEmail({
-        to: res.companyEmail,
-        subject: decision === 'approved'
-          ? `¡Cotización APROBADA en línea! — ${res.quoteFolio} (${res.clientName})`
-          : `Cambios solicitados en cotización ${res.quoteFolio} (${res.clientName})`,
-        text: [
-          `Hola equipo de ${res.companyName},`,
-          ``,
-          `El cliente "${res.clientName}" respondió en línea a la cotización ${res.quoteFolio}:`,
-          `Estatus: ${decision === 'approved' ? 'APROBADA' : 'SOLICITÓ CAMBIOS / RECHAZADA'}`,
-          `Nombre: ${signerName || 'No especificado'}`,
-          notes ? `Comentarios: ${notes}` : '',
-          ``,
-          `Ingresa a https://plaggo.app -> Cotizaciones para continuar con la Orden de Trabajo.`
-        ].filter(Boolean).join('\n'),
-        fromName: 'Plaggo MIP — Cotizaciones'
+    // Notificar por correo a la empresa de fumigación verificando el evento en servidor
+    if (approval?.token) {
+      sendPublicEventEmail({
+        kind: 'quote_response',
+        token: approval.token
       }).catch(() => {});
     }
 

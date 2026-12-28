@@ -5,6 +5,7 @@ import { escapeHtml } from '../utils.js';
 import { openModal, printDocument, showToast } from './modal.js';
 
 const HTML2PDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+const HTML2PDF_SRI = 'sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc';
 const HANDLE_DB_NAME = 'plaggo_mip_fs_handles_v1';
 const HANDLE_STORE = 'handles';
 const DIR_KEY = 'backup_dir_handle';
@@ -110,6 +111,8 @@ function loadHtml2Pdf() {
   html2pdfPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = HTML2PDF_CDN;
+    script.integrity = HTML2PDF_SRI;
+    script.crossOrigin = 'anonymous';
     script.async = true;
     script.onload = () => {
       if (typeof window.html2pdf === 'function') resolve(window.html2pdf);
@@ -124,16 +127,44 @@ function loadHtml2Pdf() {
   return html2pdfPromise;
 }
 
+function sanitizeDocumentHtml(rawHtml) {
+  const html = String(rawHtml || '');
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=/gi, ' data-blocked=');
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  doc.querySelectorAll('script, iframe, object, embed, form, meta, link, base').forEach((el) => el.remove());
+  doc.body.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = String(attr.value || '').trim();
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+      } else if (name === 'src' || name === 'href' || name === 'xlink:href') {
+        const isSafe =
+          /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(val) ||
+          /^(https:\/\/|mailto:|tel:|#|\.\/|\.\.\/|\/assets\/)/i.test(val);
+        if (!isSafe) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  });
+  return doc.body.innerHTML;
+}
+
 function applyCompanyPdfBranding(htmlContent) {
+  const safeBase = sanitizeDocumentHtml(htmlContent);
   const branding = store.getActiveTenant()?.company?.branding;
   const footer = String(branding?.pdfFooterText || '').trim();
-  if (!footer || /custom-pdf-footer/.test(htmlContent)) return htmlContent;
+  if (!footer || /custom-pdf-footer/.test(safeBase)) return safeBase;
   const footerHtml = `<div class="custom-pdf-footer" style="margin-top:12px;padding-top:8px;border-top:1px solid #cbd5e1;text-align:center;font-size:10.5px;color:#475569;">${escapeHtml(footer)}</div>`;
-  const lastClose = htmlContent.lastIndexOf('</div>');
+  const lastClose = safeBase.lastIndexOf('</div>');
   if (lastClose > 0) {
-    return `${htmlContent.slice(0, lastClose)}${footerHtml}${htmlContent.slice(lastClose)}`;
+    return `${safeBase.slice(0, lastClose)}${footerHtml}${safeBase.slice(lastClose)}`;
   }
-  return `${htmlContent}${footerHtml}`;
+  return `${safeBase}${footerHtml}`;
 }
 
 async function generatePdfBlobFromHtml(htmlContent) {

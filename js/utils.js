@@ -152,6 +152,39 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+export function sanitizeImageSrc(rawUrl) {
+  const s = String(rawUrl ?? '').trim();
+  if (!s) return '';
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+    return escapeHtml(s);
+  }
+  if (/^(https:\/\/|blob:|\.\/|\.\.\/|\/assets\/)/i.test(s) && !/[\r\n<>]/.test(s)) {
+    return escapeHtml(s);
+  }
+  return '';
+}
+
+export function sanitizeDocUrl(rawUrl) {
+  const s = String(rawUrl ?? '').trim();
+  if (!s) return '';
+  if (/^data:(application\/pdf|image\/(png|jpe?g|webp|gif));base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+    return escapeHtml(s);
+  }
+  if (/^(https:\/\/|blob:)/i.test(s) && !/[\r\n<>]/.test(s)) {
+    return escapeHtml(s);
+  }
+  return '';
+}
+
+export function generateVerifyToken() {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 14)}${Math.random().toString(16).slice(2, 14)}`.slice(0, 32);
+}
+
 export function generateId(prefix = 'id') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -296,8 +329,9 @@ export function compressLogoFile(file, maxWidth = 420, maxHeight = 160) {
 }
 
 export function renderCompanyDocLogo(company, maxHeight = 58) {
-  if (!company?.logoDataUrl) return '';
-  return `<img src="${company.logoDataUrl}" alt="Logo ${escapeHtml(company.name || '')}" style="max-height:${maxHeight}px;max-width:170px;object-fit:contain;display:block;flex-shrink:0;">`;
+  const safeSrc = sanitizeImageSrc(company?.logoDataUrl);
+  if (!safeSrc) return '';
+  return `<img src="${safeSrc}" alt="Logo ${escapeHtml(company?.name || '')}" style="max-height:${Number(maxHeight) || 58}px;max-width:170px;object-fit:contain;display:block;flex-shrink:0;">`;
 }
 
 export function renderCompanyContactLine(company, region) {

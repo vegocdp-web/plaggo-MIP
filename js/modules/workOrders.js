@@ -18,6 +18,7 @@ import {
   hasScheduleOverlap,
   renderCompanyContactLine,
   renderCompanyDocLogo,
+  sanitizeImageSrc,
   todayISO
 } from '../utils.js';
 
@@ -93,8 +94,8 @@ function buildWorkOrderPrintableHTML(wo) {
         area: 'Según croquis',
         notes: p.method || ''
       }));
-  const officerSig = tenant.company.sanitaryOfficerSignature || '';
-  const techSig = tech?.signatureDataUrl || '';
+  const officerSig = sanitizeImageSrc(tenant.company.sanitaryOfficerSignature || '');
+  const techSig = sanitizeImageSrc(tech?.signatureDataUrl || '');
 
   return `
     <div class="nom256-sheet">

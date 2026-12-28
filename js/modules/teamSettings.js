@@ -11,7 +11,7 @@ import {
   updateCloudTenantAdmin,
   upsertCloudTechnician
 } from '../supabaseClient.js';
-import { buildWhatsAppUrl, compressLogoFile, escapeHtml } from '../utils.js';
+import { buildWhatsAppUrl, compressLogoFile, escapeHtml, sanitizeImageSrc } from '../utils.js';
 
 let activeTab = 'technicians';
 
@@ -719,8 +719,8 @@ export function renderTeamSettings(container, { navigate }) {
                   </td>
                   <td>${escapeHtml(t.zone)}</td>
                   <td>
-                    ${t.signatureDataUrl
-                      ? `<img src="${t.signatureDataUrl}" alt="Firma ${escapeHtml(t.name)}" style="max-height:28px;max-width:92px;object-fit:contain;display:block;background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px 4px;">`
+                    ${sanitizeImageSrc(t.signatureDataUrl)
+                      ? `<img src="${sanitizeImageSrc(t.signatureDataUrl)}" alt="Firma ${escapeHtml(t.name)}" style="max-height:28px;max-width:92px;object-fit:contain;display:block;background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px 4px;">`
                       : '<span class="text-xs text-muted">Sin firma</span>'}
                   </td>
                   <td><span class="badge ${t.status === 'Activo' ? 'badge-ok' : ''}">${escapeHtml(t.status)}</span></td>
@@ -897,8 +897,8 @@ export function renderTeamSettings(container, { navigate }) {
               <label class="form-label">Logotipo de la Empresa (se estampa en Cotizaciones, Certificados, Croquis y Auditoría)</label>
               <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);background:var(--surface-alt);">
                 <div id="company-logo-preview" style="min-width:120px;min-height:56px;max-width:190px;background:#ffffff;border:1px solid var(--border);border-radius:8px;padding:6px 10px;display:grid;place-items:center;">
-                  ${tenant.company.logoDataUrl
-                    ? `<img src="${tenant.company.logoDataUrl}" alt="Logo empresa" style="max-height:52px;max-width:160px;object-fit:contain;display:block;">`
+                  ${sanitizeImageSrc(tenant.company.logoDataUrl)
+                    ? `<img src="${sanitizeImageSrc(tenant.company.logoDataUrl)}" alt="Logo empresa" style="max-height:52px;max-width:160px;object-fit:contain;display:block;">`
                     : `<span class="text-xs text-muted">Sin logotipo</span>`}
                 </div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
@@ -987,8 +987,8 @@ export function renderTeamSettings(container, { navigate }) {
                   <td class="fw-600">${escapeHtml(t.name)}</td>
                   <td class="text-xs text-secondary">${escapeHtml(t.zone)}</td>
                   <td>
-                    ${t.signatureDataUrl
-                      ? `<img src="${t.signatureDataUrl}" alt="Firma ${escapeHtml(t.name)}" style="max-height:36px;max-width:120px;object-fit:contain;display:block;background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:3px 6px;">`
+                    ${sanitizeImageSrc(t.signatureDataUrl)
+                      ? `<img src="${sanitizeImageSrc(t.signatureDataUrl)}" alt="Firma ${escapeHtml(t.name)}" style="max-height:36px;max-width:120px;object-fit:contain;display:block;background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:3px 6px;">`
                       : '<span class="text-xs text-muted">Sin firma cargada</span>'}
                   </td>
                   <td>
