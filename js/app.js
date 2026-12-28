@@ -109,8 +109,9 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
     title: 'Planes y Suscripción — Plaggo MIP',
     size: 'lg',
     bodyHtml: `
-      <div style="margin-bottom:14px;">
-        <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:8px;text-align:center;">Elige tu plan para pagar con Tarjeta, Apple Pay o Link (Stripe) — o sube tu comprobante SPEI abajo</div>
+      <div>
+        <div class="text-sm fw-700" style="color:var(--primary);margin-bottom:4px;text-align:center;">Elige el plan ideal para tu empresa</div>
+        <div class="text-xs text-muted" style="margin-bottom:12px;text-align:center;">Pago seguro con <strong>Stripe</strong>: acepta tarjetas de crédito y débito, Apple Pay, Google Pay y Link.</div>
         <div class="plan-tier-grid" id="proof-plan-grid">
           ${planList.map((p) => {
             const isSel = p.id === selectedPlanId;
@@ -125,7 +126,7 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
                 <span class="fw-700" style="font-size:22px;color:var(--primary);letter-spacing:-0.02em;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 0 })}</span>
                 <span class="text-xs text-muted"> MXN / mes + IVA</span>
               </div>
-              <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'} btn-sm" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer" data-stripe-plan-link="${escapeHtml(p.id)}">${icon('credit-card', 13)} Pagar con Stripe</a>
+              <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'} btn-sm" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer" data-stripe-plan-link="${escapeHtml(p.id)}">${icon('credit-card', 13)} Suscribirme con Stripe</a>
               <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:4px;">
                 ${(p.features || []).map((ft) => `<div class="text-xs" style="display:flex;align-items:flex-start;gap:5px;color:var(--text-secondary);"><span style="color:#16a34a;font-weight:800;">✓</span><span>${escapeHtml(ft)}</span></div>`).join('')}
               </div>
@@ -133,122 +134,15 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
           `;
           }).join('')}
         </div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:12px;">
+          ¿Dudas con tu suscripción? Escríbenos a <strong>${escapeHtml(supportEmail)}</strong>.
+        </div>
       </div>
-
-      ${payInstructions ? `
-        <div class="card" style="padding:10px 12px;margin-bottom:12px;background:var(--surface-alt);">
-          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">¿Prefieres Transferencia SPEI / Depósito? Sube tu comprobante aquí:</div>
-          <div class="text-xs" style="white-space:pre-line;line-height:1.45;">${escapeHtml(payInstructions)}</div>
-        </div>
-      ` : ''}
-      <form id="upload-proof-form">
-        <div class="form-grid">
-          <div class="form-group">
-            <label class="form-label">Monto pagado *</label>
-            <input type="number" step="0.01" min="1" class="input" name="amount" id="proof-amount-inp" required value="${defaultAmount}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Moneda</label>
-            <select class="select" name="currencyCode" id="proof-currency-sel">
-              ${['MXN', 'USD', 'COP', 'CLP', 'PEN', 'ARS', 'GTQ', 'CRC', 'DOP', 'EUR'].map((c) => `<option value="${c}" ${c === defaultCurrency ? 'selected' : ''}>${c}</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Método de pago</label>
-            <select class="select" name="paymentMethod">
-              <option value="Transferencia SPEI">Transferencia SPEI</option>
-              <option value="Depósito / Efectivo">Depósito / Efectivo</option>
-              <option value="Mercado Pago">Mercado Pago</option>
-              <option value="Stripe / Tarjeta">Stripe / Tarjeta</option>
-              <option value="Otro">Otro</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Folio / Referencia *</label>
-            <input class="input mono" name="reference" required placeholder="Ej. SPEI-123456">
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Foto o PDF del Comprobante *</label>
-          <input type="file" class="input" name="proofFile" id="proof-file-input" required accept="image/*,.pdf,application/pdf">
-          <span class="text-xs text-muted">Formatos aceptados: JPG, PNG o PDF (máx. 8 MB).</span>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Notas adicionales (opcional)</label>
-          <textarea class="textarea" name="notes" rows="2" placeholder="Nombre del titular que transfirió o comentario..."></textarea>
-        </div>
-      </form>
     `,
     footerHtml: `
-      <button type="button" class="btn" data-modal-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="submit-proof-btn">${icon('upload', 15)} Enviar Comprobante</button>
+      <button type="button" class="btn" data-modal-close>Cerrar</button>
     `,
-    onMount(modalEl) {
-      const amountInp = modalEl.querySelector('#proof-amount-inp');
-      const currencySel = modalEl.querySelector('#proof-currency-sel');
-      const planBtns = modalEl.querySelectorAll('[data-proof-plan]');
-      planBtns.forEach((pBtn) => {
-        pBtn.addEventListener('click', () => {
-          const nextId = pBtn.dataset.proofPlan;
-          const nextPlan = PLAN_TIERS[nextId];
-          if (!nextPlan) return;
-          selectedPlanId = nextId;
-          if (amountInp) amountInp.value = String(nextPlan.monthlyPrice);
-          if (currencySel) currencySel.value = 'MXN';
-          planBtns.forEach((b) => {
-            const active = b.dataset.proofPlan === nextId;
-            b.style.border = active ? '2px solid var(--primary)' : '1px solid var(--border)';
-            b.style.background = active ? 'var(--primary-soft)' : 'var(--surface-alt)';
-          });
-        });
-      });
-
-      modalEl.querySelector('#submit-proof-btn')?.addEventListener('click', async (e) => {
-        const form = modalEl.querySelector('#upload-proof-form');
-        if (!form.reportValidity()) return;
-        const fileInp = modalEl.querySelector('#proof-file-input');
-        const file = fileInp?.files?.[0] || null;
-        if (!file) {
-          showToast('Selecciona la foto o PDF de tu comprobante.', 'warn');
-          return;
-        }
-        if (file.size > 8 * 1024 * 1024) {
-          showToast('El archivo supera 8 MB. Sube una imagen o PDF más ligero.', 'warn');
-          return;
-        }
-
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = 'Subiendo y notificando...';
-
-        const fd = new FormData(form);
-        const chosenPlan = PLAN_TIERS[selectedPlanId] || PLAN_TIERS.micro;
-        const userNotes = String(fd.get('notes') || '').trim();
-        const planTag = `[Plan: ${chosenPlan.label} — ${chosenPlan.maxAdmins} admins · ${chosenPlan.maxTechnicians} técnicos · ${chosenPlan.priceLabel}]`;
-        const fullNotes = userNotes ? `${planTag}\n${userNotes}` : planTag;
-        const res = await submitPaymentProof({
-          tenantId: sess.tenantId,
-          amount: Number(fd.get('amount') || 0),
-          currencyCode: String(fd.get('currencyCode') || 'MXN'),
-          paymentMethod: String(fd.get('paymentMethod') || 'Transferencia SPEI'),
-          reference: String(fd.get('reference') || ''),
-          notes: fullNotes,
-          file,
-          notifyEmail: supportEmail
-        });
-
-        if (!res.ok) {
-          btn.disabled = false;
-          btn.innerHTML = `${icon('upload', 15)} Enviar Comprobante`;
-          showToast(res.error || 'No se pudo enviar el comprobante.', 'danger');
-          return;
-        }
-
-        closeModal();
-        showToast('Comprobante enviado correctamente. Se notificó al administrador de Plaggo MIP.', 'ok', 5000);
-        if (typeof onSubmitted === 'function') onSubmitted();
-      });
-    }
+    onMount() {}
   });
 }
 
@@ -1343,7 +1237,7 @@ function renderApp() {
 
           ${showPaymentBlock ? `
             <div style="text-align:left;margin-bottom:16px;">
-              <div class="text-sm fw-700" style="color:var(--primary);margin-bottom:10px;text-align:center;">Elige tu plan — pago seguro con Apple Pay, Link o Tarjeta</div>
+              <div class="text-sm fw-700" style="color:var(--primary);margin-bottom:10px;text-align:center;">Elige tu plan — pago seguro con Tarjeta de crédito/débito, Apple Pay, Google Pay o Link</div>
               <div class="plan-tier-grid">
                 ${Object.values(PLAN_TIERS).map((p) => {
                   const isCurr = p.id === store.getPlanTierInfo()?.id;
@@ -1366,21 +1260,10 @@ function renderApp() {
                   `;
                 }).join('')}
               </div>
-              <div class="text-xs text-muted" style="text-align:center;margin-top:10px;">
-                ¿Prefieres transferencia SPEI sin tarjeta? Usa el botón <strong>Subir Comprobante de Pago</strong> aquí abajo.
-              </div>
-            </div>
-          ` : ''}
-
-          ${showPaymentBlock && payInstructions ? `
-            <div class="card" style="text-align:left;padding:12px 14px;margin-bottom:14px;background:var(--surface-alt);border-color:var(--border);">
-              <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:4px;">Datos para Transferencia / Pago:</div>
-              <div class="text-xs" style="white-space:pre-line;line-height:1.5;">${escapeHtml(payInstructions)}</div>
             </div>
           ` : ''}
 
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
-            ${showPaymentBlock ? `<button type="button" class="btn" id="trial-upload-proof-btn">${icon('upload', 15)} Subir Comprobante SPEI</button>` : ''}
             <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} WhatsApp</a>
             ${supportEmail ? `<a class="btn" href="mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(`Activar licencia Plaggo MIP — ${companyName}`)}">Correo</a>` : ''}
           </div>
@@ -1544,7 +1427,7 @@ function renderApp() {
               const tMeta = getThemeMeta(getActiveThemeMode(tenant.company));
               return `<button type="button" class="theme-toggle-btn" id="quick-theme-btn" data-theme-mode="${escapeHtml(tMeta.id)}" title="Tema: ${escapeHtml(tMeta.label)} (clic para cambiar)" aria-label="Cambiar tema de color">${icon(tMeta.iconName, 15)}</button>`;
             })()}
-            ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante y activar mensualidad">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Subir pago</button>` : ''}
+            ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Ver planes y suscribirme con Stripe">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Ver planes</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Asistente IA para Plaggo MIP y Manejo Integral de Plagas">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
