@@ -20,9 +20,61 @@ import {
 import { addDaysISO, calcTotals, frequencyToDays, generateId, nextFolio, todayISO } from './utils.js';
 
 export const PLAN_TIERS = {
-  micro:   { id: 'micro',   label: 'Micro Empresa',   maxAdmins: 2,  maxTechnicians: 5,  monthlyPrice: 1100, priceLabel: '$1,100.00 MXN/mes', unlimitedAdmins: false },
-  mediana: { id: 'mediana', label: 'Empresa Mediana', maxAdmins: 4,  maxTechnicians: 10, monthlyPrice: 1500, priceLabel: '$1,500.00 MXN/mes', unlimitedAdmins: false },
-  grande:  { id: 'grande',  label: 'Empresa Grande',  maxAdmins: 10, maxTechnicians: 20, monthlyPrice: 4000, priceLabel: '$4,000.00 MXN/mes', unlimitedAdmins: false }
+  micro: {
+    id: 'micro',
+    label: 'Micro Empresa',
+    tagline: 'Ideal para equipos pequeños que inician su operación digital MIP.',
+    maxAdmins: 2,
+    maxTechnicians: 5,
+    monthlyPrice: 1100,
+    priceLabel: '$1,100.00 MXN/mes + IVA',
+    stripeUrl: 'https://buy.stripe.com/eVqfZg57V49Nd5o1EAfQI01',
+    unlimitedAdmins: false,
+    features: [
+      'Hasta 2 administradores',
+      'Hasta 5 técnicos de campo',
+      'Órdenes de trabajo NOM-256 y Reporte en Campo',
+      'Certificados PDF con verificación QR',
+      'Asistente MIP · IA y recordatorios 24 h'
+    ]
+  },
+  mediana: {
+    id: 'mediana',
+    label: 'Empresa Mediana',
+    tagline: 'La opción más popular para empresas en crecimiento y múltiples rutas.',
+    maxAdmins: 4,
+    maxTechnicians: 10,
+    monthlyPrice: 1500,
+    priceLabel: '$1,500.00 MXN/mes + IVA',
+    stripeUrl: 'https://buy.stripe.com/8x2fZgdEr9u72qKfvqfQI02',
+    popular: true,
+    unlimitedAdmins: false,
+    features: [
+      'Hasta 4 administradores',
+      'Hasta 10 técnicos de campo',
+      'Permisos granulares por administrador',
+      'Portal de clientes y buzón de solicitudes',
+      'Todo lo del plan Micro incluido'
+    ]
+  },
+  grande: {
+    id: 'grande',
+    label: 'Empresa Grande',
+    tagline: 'Capacidad empresarial para operaciones intensivas y auditorías.',
+    maxAdmins: 10,
+    maxTechnicians: 20,
+    monthlyPrice: 4000,
+    priceLabel: '$4,000.00 MXN/mes + IVA',
+    stripeUrl: 'https://buy.stripe.com/bJe8wO9obgWzc1k6YUfQI03',
+    unlimitedAdmins: false,
+    features: [
+      'Hasta 10 administradores',
+      'Hasta 20 técnicos de campo',
+      'Permisos granulares avanzados por rol',
+      'Carpeta sanitaria y paquetes de auditoría',
+      'Soporte prioritario · Todo lo de Mediana'
+    ]
+  }
 };
 
 export const ALL_ADMIN_MODULES = [

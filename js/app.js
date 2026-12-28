@@ -103,40 +103,44 @@ function openUploadPaymentProofModal(tenant, platformSettings, onSubmitted, pres
   const defaultAmount = Number(initialPlan.monthlyPrice || 1100);
   const defaultCurrency = tenant.currencyCode || platformSettings.default_currency || 'MXN';
   const payInstructions = String(platformSettings.payment_instructions || '').trim();
-  const payLinkUrl = String(platformSettings.payment_link_url || '').trim();
   const supportEmail = platformSettings.support_email || 'soporte@plaggo.app';
 
   openModal({
-    title: 'Subir Comprobante de Pago',
-    size: 'md',
+    title: 'Planes y Suscripción — Plaggo MIP',
+    size: 'lg',
     bodyHtml: `
-      <div style="margin-bottom:12px;">
-        <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:6px;">1. Elige tu plan (o mejora tu categoría):</div>
+      <div style="margin-bottom:14px;">
+        <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:8px;text-align:center;">Elige tu plan para pagar con Tarjeta, Apple Pay o Link (Stripe) — o sube tu comprobante SPEI abajo</div>
         <div class="plan-tier-grid" id="proof-plan-grid">
-          ${planList.map((p) => `
-            <button type="button" class="card" data-proof-plan="${escapeHtml(p.id)}" style="text-align:left;padding:10px 12px;margin:0;cursor:pointer;border:${p.id === selectedPlanId ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${p.id === selectedPlanId ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
-              <div class="fw-700 text-xs" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+          ${planList.map((p) => {
+            const isSel = p.id === selectedPlanId;
+            return `
+            <div class="card" data-proof-plan="${escapeHtml(p.id)}" style="display:flex;flex-direction:column;gap:8px;text-align:left;padding:14px;margin:0;cursor:pointer;position:relative;border:${isSel ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${isSel ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
+              <div class="fw-700" style="display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:13.5px;">
                 <span>${escapeHtml(p.label)}</span>
-                ${p.id === currentTier?.id ? '<span class="badge badge-primary" style="font-size:9px;padding:1px 6px;">Actual</span>' : ''}
+                ${p.popular ? '<span class="badge badge-ok" style="font-size:9px;padding:2px 7px;">Más popular</span>' : (p.id === currentTier?.id ? '<span class="badge badge-primary" style="font-size:9px;padding:2px 7px;">Actual</span>' : '')}
               </div>
-              <div class="fw-700" style="font-size:15px;color:var(--primary);margin:3px 0;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 2 })} <span class="text-xs text-muted" style="font-weight:500;">MXN</span></div>
-              <div class="text-xs text-muted">${p.maxAdmins} admins · ${p.maxTechnicians} técnicos</div>
-            </button>
-          `).join('')}
+              <div class="text-xs text-muted" style="line-height:1.35;min-height:30px;">${escapeHtml(p.tagline || '')}</div>
+              <div style="margin:2px 0;">
+                <span class="fw-700" style="font-size:22px;color:var(--primary);letter-spacing:-0.02em;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 0 })}</span>
+                <span class="text-xs text-muted"> MXN / mes + IVA</span>
+              </div>
+              <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'} btn-sm" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer" data-stripe-plan-link="${escapeHtml(p.id)}">${icon('credit-card', 13)} Pagar con Stripe</a>
+              <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:4px;">
+                ${(p.features || []).map((ft) => `<div class="text-xs" style="display:flex;align-items:flex-start;gap:5px;color:var(--text-secondary);"><span style="color:#16a34a;font-weight:800;">✓</span><span>${escapeHtml(ft)}</span></div>`).join('')}
+              </div>
+            </div>
+          `;
+          }).join('')}
         </div>
       </div>
 
       ${payInstructions ? `
         <div class="card" style="padding:10px 12px;margin-bottom:12px;background:var(--surface-alt);">
-          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">2. Datos para Transferencia / Depósito:</div>
+          <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:3px;">¿Prefieres Transferencia SPEI / Depósito? Sube tu comprobante aquí:</div>
           <div class="text-xs" style="white-space:pre-line;line-height:1.45;">${escapeHtml(payInstructions)}</div>
-          ${payLinkUrl ? `<div style="margin-top:8px;"><a class="btn btn-sm btn-primary" href="${escapeHtml(payLinkUrl)}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 13)} Pagar Online (Tarjeta / Stripe)</a></div>` : ''}
         </div>
-      ` : (payLinkUrl ? `
-        <div style="margin-bottom:12px;">
-          <a class="btn btn-sm btn-primary" href="${escapeHtml(payLinkUrl)}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 13)} Pagar Online (Tarjeta / Stripe)</a>
-        </div>
-      ` : '')}
+      ` : ''}
       <form id="upload-proof-form">
         <div class="form-grid">
           <div class="form-group">
@@ -1318,7 +1322,7 @@ function renderApp() {
 
     root.innerHTML = `
       <div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);">
-        <div class="card view-enter" style="width:100%;max-width:620px;padding:28px;text-align:center;">
+        <div class="card view-enter" style="width:100%;max-width:860px;padding:28px;text-align:center;">
           <img src="./assets/plaggo-logo.png" alt="Plaggo MIP" class="brand-login-logo" style="margin:0 auto 10px;">
           <div class="brand-slogan brand-slogan-lg" style="margin-bottom:14px;">El cerebro digital de tu empresa MIP.</div>
           <span class="badge ${trial.blockReason === 'maintenance' ? 'badge-warn' : 'badge-danger'}" style="margin-bottom:12px;">${escapeHtml(badgeLabel)}</span>
@@ -1338,24 +1342,33 @@ function renderApp() {
           ` : ''}
 
           ${showPaymentBlock ? `
-            <div style="text-align:left;margin-bottom:14px;">
-              <div class="text-xs fw-700" style="color:var(--primary);margin-bottom:6px;text-align:center;">Elige el plan que deseas activar o mejorar:</div>
+            <div style="text-align:left;margin-bottom:16px;">
+              <div class="text-sm fw-700" style="color:var(--primary);margin-bottom:10px;text-align:center;">Elige tu plan — pago seguro con Apple Pay, Link o Tarjeta</div>
               <div class="plan-tier-grid">
                 ${Object.values(PLAN_TIERS).map((p) => {
                   const isCurr = p.id === store.getPlanTierInfo()?.id;
                   return `
-                    <button type="button" class="card" data-trial-pick-plan="${escapeHtml(p.id)}" style="text-align:left;padding:10px 12px;margin:0;cursor:pointer;border:${isCurr ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${isCurr ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
-                      <div class="fw-700 text-xs" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <div class="card" style="display:flex;flex-direction:column;gap:8px;text-align:left;padding:16px;margin:0;border:${p.popular ? '2px solid var(--primary)' : '1px solid var(--border)'};background:${p.popular ? 'var(--primary-soft)' : 'var(--surface-alt)'};">
+                      <div class="fw-700" style="display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:14.5px;">
                         <span>${escapeHtml(p.label)}</span>
-                        ${isCurr ? '<span class="badge badge-primary" style="font-size:9px;padding:1px 6px;">Actual</span>' : ''}
+                        ${p.popular ? '<span class="badge badge-ok" style="font-size:9.5px;padding:2px 8px;">Más popular</span>' : (isCurr ? '<span class="badge badge-primary" style="font-size:9.5px;padding:2px 8px;">Actual</span>' : '')}
                       </div>
-                      <div class="fw-700" style="font-size:15px;color:var(--primary);margin:3px 0;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 2 })} <span class="text-xs text-muted" style="font-weight:500;">MXN</span></div>
-                      <div class="text-xs text-muted">${p.maxAdmins} admins · ${p.maxTechnicians} técnicos</div>
-                    </button>
+                      <div class="text-xs text-muted" style="line-height:1.4;min-height:32px;">${escapeHtml(p.tagline || '')}</div>
+                      <div style="margin:2px 0;">
+                        <span class="fw-700" style="font-size:26px;color:var(--primary);letter-spacing:-0.02em;">$${Number(p.monthlyPrice).toLocaleString('es-MX', { minimumFractionDigits: 0 })}</span>
+                        <span class="text-xs text-muted"> MXN / mes + IVA</span>
+                      </div>
+                      <a class="btn ${p.popular ? 'btn-ok' : 'btn-primary'}" style="width:100%;justify-content:center;text-decoration:none;" href="${escapeHtml(p.stripeUrl || '#')}" target="_blank" rel="noopener noreferrer">${icon('credit-card', 14)} Suscribirme ahora</a>
+                      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;display:flex;flex-direction:column;gap:5px;">
+                        ${(p.features || []).map((ft) => `<div class="text-xs" style="display:flex;align-items:flex-start;gap:6px;color:var(--text-secondary);"><span style="color:#16a34a;font-weight:800;">✓</span><span>${escapeHtml(ft)}</span></div>`).join('')}
+                      </div>
+                    </div>
                   `;
                 }).join('')}
               </div>
-              <div class="text-xs text-muted" style="text-align:center;margin-top:6px;">Toca cualquier plan para subir tu comprobante con el monto exacto.</div>
+              <div class="text-xs text-muted" style="text-align:center;margin-top:10px;">
+                ¿Prefieres transferencia SPEI sin tarjeta? Usa el botón <strong>Subir Comprobante de Pago</strong> aquí abajo.
+              </div>
             </div>
           ` : ''}
 
@@ -1367,8 +1380,7 @@ function renderApp() {
           ` : ''}
 
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
-            ${showPaymentBlock ? `<button type="button" class="btn btn-primary" id="trial-upload-proof-btn">${icon('upload', 15)} Subir Comprobante de Pago</button>` : ''}
-            ${showPaymentBlock && payUrl ? `<a class="btn btn-ok" href="${escapeHtml(payUrl)}" target="_blank" rel="noopener">${icon('credit-card', 15)} Pagar Online</a>` : ''}
+            ${showPaymentBlock ? `<button type="button" class="btn" id="trial-upload-proof-btn">${icon('upload', 15)} Subir Comprobante SPEI</button>` : ''}
             <a class="btn btn-whatsapp" href="https://wa.me/${supportWa}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener">${icon('message-circle', 15)} WhatsApp</a>
             ${supportEmail ? `<a class="btn" href="mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(`Activar licencia Plaggo MIP — ${companyName}`)}">Correo</a>` : ''}
           </div>
