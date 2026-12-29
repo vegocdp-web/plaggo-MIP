@@ -55,6 +55,20 @@ function dateInputToEndOfDayISO(dateStr) {
 function getTenantComputedStatus(t) {
   const now = Date.now();
   if (t.plan_status === 'suspended') {
+    const pausedSecs = Number(t.trial_paused_remaining_seconds || 0);
+    if (pausedSecs > 0) {
+      const pausedDays = Math.max(1, Math.ceil(pausedSecs / 86400));
+      return {
+        key: 'paused_trial',
+        label: `Prueba Pausada (${pausedDays}d)`,
+        badge: 'badge-warn',
+        isBlocked: true,
+        isPausedTrial: true,
+        expiresAt: null,
+        daysLeft: pausedDays,
+        pausedAt: t.trial_paused_at || null
+      };
+    }
     return { key: 'suspended', label: 'Suspendida', badge: 'badge-danger', isBlocked: true, expiresAt: null, daysLeft: 0 };
   }
   if (t.plan_status === 'trial') {
@@ -835,6 +849,7 @@ function drawSuperAdmin(container) {
   const totalTenants = enriched.length;
   const activeCount = enriched.filter((t) => t._status.key === 'active' || t._status.key === 'lifetime' || (t._status.key === 'expiring' && t.plan_status === 'active')).length;
   const trialActiveCount = enriched.filter((t) => t.plan_status === 'trial' && !t._status.isBlocked).length;
+  const pausedTrialCount = enriched.filter((t) => t._status.key === 'paused_trial').length;
   const expiringCount = enriched.filter((t) => t._status.key === 'expiring').length;
   const blockedCount = enriched.filter((t) => t._status.isBlocked).length;
   const mrr = enriched
@@ -855,7 +870,8 @@ function drawSuperAdmin(container) {
     if (tenantFilter === 'trial' && !(t.plan_status === 'trial' && !t._status.isBlocked)) return false;
     if (tenantFilter === 'expiring' && t._status.key !== 'expiring') return false;
     if (tenantFilter === 'expired' && t._status.key !== 'expired') return false;
-    if (tenantFilter === 'suspended' && t._status.key !== 'suspended') return false;
+    if (tenantFilter === 'paused_trial' && t._status.key !== 'paused_trial') return false;
+    if (tenantFilter === 'suspended' && t._status.key !== 'suspended' && t._status.key !== 'paused_trial') return false;
     if (tenantFilter === 'lifetime' && t._status.key !== 'lifetime') return false;
     if (!q) return true;
     const hay = `${t.name} ${t.region_code} ${t.plan_name} ${t._contact.name} ${t._contact.email} ${t._contact.phone} ${t.admin_notes}`.toLowerCase();
@@ -988,6 +1004,7 @@ function drawSuperAdmin(container) {
               <option value="trial" ${tenantFilter === 'trial' ? 'selected' : ''}>En Prueba (${trialActiveCount})</option>
               <option value="expiring" ${tenantFilter === 'expiring' ? 'selected' : ''}>Por Vencer (${expiringCount})</option>
               <option value="expired" ${tenantFilter === 'expired' ? 'selected' : ''}>Vencidas</option>
+              <option value="paused_trial" ${tenantFilter === 'paused_trial' ? 'selected' : ''}>Pruebas Pausadas (${pausedTrialCount})</option>
               <option value="suspended" ${tenantFilter === 'suspended' ? 'selected' : ''}>Suspendidas</option>
               <option value="lifetime" ${tenantFilter === 'lifetime' ? 'selected' : ''}>Vitalicias</option>
             </select>
@@ -1042,10 +1059,13 @@ function drawSuperAdmin(container) {
                     <td>
                       ${st.key === 'lifetime'
                         ? '<span class="fw-600 text-sm" style="color:var(--primary);">Indefinido</span>'
-                        : st.expiresAt
-                          ? `<div class="fw-600 text-sm">${escapeHtml(formatDate(st.expiresAt))}</div>
-                             <div class="text-xs ${st.isBlocked ? 'text-danger' : st.daysLeft <= 5 ? 'text-warn' : 'text-muted'}">${st.isBlocked ? 'Vencido' : `Restan ${st.daysLeft} día${st.daysLeft === 1 ? '' : 's'}`}</div>`
-                          : '<span class="text-xs text-muted">—</span>'}
+                        : st.key === 'paused_trial'
+                          ? `<div class="fw-600 text-sm" style="color:var(--warn);">Congelada (${st.daysLeft}d)</div>
+                             <div class="text-xs text-muted">${st.pausedAt ? `Desde ${escapeHtml(formatDate(st.pausedAt))}` : 'Días guardados'}</div>`
+                          : st.expiresAt
+                            ? `<div class="fw-600 text-sm">${escapeHtml(formatDate(st.expiresAt))}</div>
+                               <div class="text-xs ${st.isBlocked ? 'text-danger' : st.daysLeft <= 5 ? 'text-warn' : 'text-muted'}">${st.isBlocked ? 'Vencido' : `Restan ${st.daysLeft} día${st.daysLeft === 1 ? '' : 's'}`}</div>`
+                            : '<span class="text-xs text-muted">—</span>'}
                     </td>
                     <td>
                       <div class="text-xs"><strong>${Number(t.stats?.clients || 0)}</strong> cli · <strong>${Number(t.stats?.workOrders || 0)}</strong> OTs</div>
@@ -1063,9 +1083,15 @@ function drawSuperAdmin(container) {
                         ${contact.phone ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener" title="Escribir por WhatsApp">${icon('message-circle', 13)}</a>` : ''}
                         ${contact.email ? `<button type="button" class="btn btn-sm" data-sa-email="${escapeHtml(t.id)}" title="Enviar correo desde plaggo.app">${icon('mail', 13)}</button>` : ''}
                         ${!isOwn ? (
-                          t.plan_status === 'suspended'
-                            ? `<button type="button" class="btn btn-primary btn-sm" data-sa-quick="reactivate" data-tenant-id="${escapeHtml(t.id)}" title="Reactivar acceso">${icon('check', 13)} Reactivar</button>`
-                            : `<button type="button" class="btn btn-danger btn-sm" data-sa-quick="suspend" data-tenant-id="${escapeHtml(t.id)}" title="Bloquear acceso al instante">${icon('ban', 13)} Suspender</button>`
+                          st.key === 'paused_trial'
+                            ? `<button type="button" class="btn btn-primary btn-sm" data-sa-quick="resume_trial" data-tenant-id="${escapeHtml(t.id)}" title="Reanudar prueba con los ${st.daysLeft} día(s) congelados">${icon('play', 13)} Reanudar prueba</button>`
+                            : t.plan_status === 'suspended'
+                              ? `<button type="button" class="btn btn-primary btn-sm" data-sa-quick="reactivate" data-tenant-id="${escapeHtml(t.id)}" title="Reactivar acceso">${icon('check', 13)} Reactivar</button>`
+                              : (
+                                `${t.plan_status === 'trial' && !st.isBlocked
+                                  ? `<button type="button" class="btn btn-warn btn-sm" data-sa-quick="pause_trial" data-tenant-id="${escapeHtml(t.id)}" title="Congelar los ${st.daysLeft} día(s) restantes de prueba">${icon('pause', 13)} Pausar prueba</button>`
+                                  : ''}<button type="button" class="btn btn-danger btn-sm" data-sa-quick="suspend" data-tenant-id="${escapeHtml(t.id)}" title="Bloquear acceso al instante">${icon('ban', 13)} Suspender</button>`
+                              )
                         ) : ''}
                         ${!isOwn ? `<button type="button" class="btn btn-danger btn-sm" data-sa-delete="${escapeHtml(t.id)}" title="Eliminar empresa definitivamente">${icon('trash', 13)}</button>` : ''}
                       </div>
@@ -1480,7 +1506,16 @@ function drawSuperAdmin(container) {
       if (!target) return;
 
       let reason = '';
-      if (action === 'suspend') {
+      if (action === 'pause_trial') {
+        const input = window.prompt(
+          `¿Pausar la prueba gratuita de "${target.name}"?\nSe congelarán sus ${target._status?.daysLeft || 0} día(s) restantes y su acceso quedará en pausa hasta que presiones "Reanudar prueba".\n\nMensaje visible para el cliente (opcional):`,
+          'Tu prueba gratuita está pausada a tu solicitud. Tus días restantes siguen congelados.'
+        );
+        if (input === null) return;
+        reason = input;
+      } else if (action === 'resume_trial') {
+        if (!window.confirm(`¿Reanudar la prueba gratuita de "${target.name}" devolviéndole sus ${target._status?.daysLeft || 1} día(s) congelados desde este momento?`)) return;
+      } else if (action === 'suspend') {
         const input = window.prompt(`¿Suspender el acceso de "${target.name}"?\nEscribe el motivo (opcional):`, 'Mensualidad pendiente de pago');
         if (input === null) return;
         reason = input;
@@ -1495,7 +1530,14 @@ function drawSuperAdmin(container) {
         showToast(res.error || 'No se pudo aplicar la acción.', 'danger');
         return;
       }
-      showToast(action === 'suspend' ? `${target.name} suspendida.` : `${target.name} reactivada.`, 'ok');
+      const msg = action === 'pause_trial'
+        ? `Prueba de ${target.name} pausada (${res.data?.remaining_days || target._status?.daysLeft || 1} día(s) congelados).`
+        : action === 'resume_trial'
+          ? `Prueba de ${target.name} reanudada (${res.data?.remaining_days || target._status?.daysLeft || 1} día(s) vigentes).`
+          : action === 'suspend'
+            ? `${target.name} suspendida.`
+            : `${target.name} reactivada.`;
+      showToast(msg, 'ok');
       refreshDashboard(container);
     });
   });
