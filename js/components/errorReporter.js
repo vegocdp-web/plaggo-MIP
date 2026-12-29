@@ -11,7 +11,7 @@ import { submitErrorReport } from '../supabaseClient.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from './modal.js';
 
-export const APP_VERSION = 'v170';
+export const APP_VERSION = 'v171';
 
 const REPORTED_KEY = 'plaggo_err_reported_fps_v1';
 let initialized = false;
@@ -87,6 +87,7 @@ function shouldIgnoreError(message, stack, filename) {
   if (/ResizeObserver loop/i.test(msg)) return true;
   if (/^Script error\.?$/i.test(msg) && !fn && !st) return true;
   if (/AbortError|The user aborted a request|cancelled/i.test(msg)) return true;
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(msg)) return true;
   if (/chrome-extension:|moz-extension:|safari-extension:/i.test(fn + st)) return true;
   if (/errorReporter\.js/i.test(fn + st)) return true;
   // No interrumpir a clientes finales en pantallas públicas de portal/cotización/QR

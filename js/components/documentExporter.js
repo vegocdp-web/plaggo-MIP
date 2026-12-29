@@ -2,6 +2,7 @@ import { icon } from '../icons.js';
 import { store } from '../store.js';
 import { sendCloudEmail } from '../supabaseClient.js';
 import { escapeHtml } from '../utils.js';
+import { reportTechnicalError } from './errorReporter.js';
 import { openModal, printDocument, showToast } from './modal.js';
 
 const HTML2PDF_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
@@ -312,6 +313,9 @@ export async function shareDocumentPDF({
     return { ok: true, sharedNative: false, fileName: pdfName };
   } catch (err) {
     if (err?.name === 'AbortError') return { ok: false, aborted: true };
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      reportTechnicalError(`[PDF compartir: ${category}] ${err?.message || 'Error al generar PDF'}`, err?.stack || '');
+    }
     return { ok: false, error: err?.message || 'Error al generar PDF' };
   }
 }
@@ -360,7 +364,7 @@ export async function saveDocumentPDF({
       showToast(`PDF "${pdfName}" descargado y guardado en el archivo interno de Plaggo MIP.`, 'ok', 4500);
     }
     return { ok: true, fileName: pdfName, localFolderPath: savedLocalPath };
-  } catch {
+  } catch (err) {
     // Respaldo offline / sin CDN: guardar en archivo interno + imprimir como PDF del navegador
     if (!skipArchive) {
       store.saveArchivedDocument({
@@ -375,6 +379,9 @@ export async function saveDocumentPDF({
     }
     showToast('Guardado en el archivo interno. Sin conexión para descarga directa: usa "Guardar como PDF" en la ventana de impresión.', 'warn', 5500);
     printDocument(htmlContent, pdfName.replace(/\.pdf$/i, ''));
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      reportTechnicalError(`[PDF guardar: ${category}] ${err?.message || 'Error al generar PDF'}`, err?.stack || '');
+    }
     return { ok: false, fallbackPrint: true };
   }
 }

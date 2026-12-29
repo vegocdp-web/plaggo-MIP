@@ -22,6 +22,32 @@ const SYNC_COLLECTIONS = [
 ];
 
 let clientInstance = null;
+let cloudErrorReporter = null;
+
+export function registerCloudErrorReporter(fn) {
+  cloudErrorReporter = typeof fn === 'function' ? fn : null;
+}
+
+const IGNORED_CLOUD_ERR_RE = /failed to fetch|networkerror|load failed|network request failed|fetch failed|abort|timeout|timed out|sin conexi[oó]n|offline|jwt|token|expired|expirad|no autenticado|sesi[oó]n|suscripci[oó]n|prueba|venci|pausad|suspendid|l[ií]mite|cupo|ya existe|duplicad|inv[aá]lid|incorrect|no encontrad|m[ií]nimo|sin permiso|permisos|acceso denegado|rate limit|demasiadas|too many|401|429/i;
+
+function notifyCloudTechnicalError(opLabel, err, detail = '') {
+  if (!cloudErrorReporter) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const rawMsg = typeof err === 'string'
+    ? err
+    : (err?.message || err?.error_description || err?.details || '');
+  const code = (typeof err === 'object' && err) ? String(err.code || err.status || err.statusCode || '') : '';
+  if (!rawMsg && !code) return;
+  if (code === '401' || code === '429') return;
+  if (IGNORED_CLOUD_ERR_RE.test(rawMsg)) return;
+  const summary = `[${opLabel}]${code ? ` (${code})` : ''} ${rawMsg || 'Error técnico en nube'}`;
+  const stackInfo = [detail, err?.hint || '', err?.details || ''].filter(Boolean).join(' | ');
+  try {
+    cloudErrorReporter(summary, stackInfo);
+  } catch {
+    // Nunca interferir con el flujo normal
+  }
+}
 
 export function getSupabase() {
   if (!clientInstance && typeof window !== 'undefined' && window.supabase?.createClient) {
@@ -276,7 +302,10 @@ export async function saveCloudCompanyConfig(tenantId, companyObj) {
       updated_at: new Date().toISOString()
     })
     .eq('id', tenantId);
-  if (error) return { ok: false, error: error.message || 'No se pudo guardar la configuración de empresa.' };
+  if (error) {
+    notifyCloudTechnicalError('Guardar empresa', error);
+    return { ok: false, error: error.message || 'No se pudo guardar la configuración de empresa.' };
+  }
   return { ok: true };
 }
 
@@ -316,6 +345,7 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null, c
   }
 
   let lastError = null;
+  let lastErrorCol = '';
   const CHUNK_SIZE = 15;
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE);
@@ -329,6 +359,7 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null, c
           .upsert(singleRow, { onConflict: 'tenant_id,collection,id' });
         if (retry.error) {
           lastError = retry.error;
+          lastErrorCol = singleRow.collection || '';
         }
       }
       if (lastError) {
@@ -336,7 +367,10 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null, c
       }
     }
   }
-  if (lastError) return { ok: false, error: lastError };
+  if (lastError) {
+    notifyCloudTechnicalError(`Sincronizar ${lastErrorCol || 'datos'}`, lastError);
+    return { ok: false, error: lastError };
+  }
 
   return { ok: true, count: rows.length };
 }
@@ -354,7 +388,10 @@ export async function upsertCloudRecord(tenantId, collection, item, userId = nul
       updated_by: userId || null,
       updated_at: new Date().toISOString()
     }, { onConflict: 'tenant_id,collection,id' });
-  if (error) return { ok: false, error };
+  if (error) {
+    notifyCloudTechnicalError(`Guardar ${collection}`, error);
+    return { ok: false, error };
+  }
   return { ok: true };
 }
 
@@ -367,7 +404,10 @@ export async function deleteCloudRecord(tenantId, collection, id) {
     .eq('tenant_id', tenantId)
     .eq('collection', String(collection))
     .eq('id', String(id));
-  if (error) return { ok: false, error };
+  if (error) {
+    notifyCloudTechnicalError(`Eliminar ${collection}`, error);
+    return { ok: false, error };
+  }
   return { ok: true };
 }
 
@@ -382,7 +422,10 @@ export async function uploadCloudFile(tenantId, folder, file) {
     cacheControl: '31536000',
     contentType: readyFile.type || undefined
   });
-  if (error) return { error };
+  if (error) {
+    notifyCloudTechnicalError(`Subir archivo (${folder})`, error);
+    return { error };
+  }
   return { path, fileName: readyFile.name };
 }
 
@@ -707,7 +750,10 @@ export async function upsertCloudClientPortal({
     p_show_trends: Boolean(showTrends),
     p_regenerate_token: Boolean(regenerateToken)
   });
-  if (error) return { ok: false, error: error.message || 'No se pudo guardar la configuración del portal.' };
+  if (error) {
+    notifyCloudTechnicalError('Portal de cliente', error);
+    return { ok: false, error: error.message || 'No se pudo guardar la configuración del portal.' };
+  }
   return { ok: Boolean(data?.ok), portal: data?.portal || null, error: data?.error || '' };
 }
 
@@ -821,6 +867,7 @@ export async function uploadAndSaveClientDocument({
     contentType: readyFile.type || undefined
   });
   if (up.error) {
+    notifyCloudTechnicalError('Subir documento cliente', up.error);
     return { ok: false, error: up.error.message || 'No se pudo subir el archivo a la nube.' };
   }
 
@@ -838,6 +885,7 @@ export async function uploadAndSaveClientDocument({
   });
 
   if (error) {
+    notifyCloudTechnicalError('Registrar documento cliente', error);
     await sb.storage.from(CLIENT_DOCS_BUCKET).remove([filePath]).catch(() => {});
     return { ok: false, error: error.message || 'No se pudo registrar el documento.' };
   }
@@ -912,7 +960,10 @@ export async function upsertCloudTechnician({
     p_pin: pin || '',
     p_signature_data_url: signatureDataUrl
   });
-  if (error) return { ok: false, error: error.message || 'No se pudo guardar el técnico.' };
+  if (error) {
+    notifyCloudTechnicalError('Guardar técnico', error);
+    return { ok: false, error: error.message || 'No se pudo guardar el técnico.' };
+  }
   return { ok: Boolean(data?.ok), technician: data?.technician || null };
 }
 
@@ -970,8 +1021,14 @@ export async function syncTechnicianCloudRecords(sessionToken, tenantObj) {
     p_session_token: String(sessionToken).trim(),
     p_rows: rows
   });
-  if (error) return { ok: false, error };
-  if (data && data.ok === false) return { ok: false, expired: Boolean(data.expired), error: data.error };
+  if (error) {
+    notifyCloudTechnicalError('Sincronizar técnico', error);
+    return { ok: false, error };
+  }
+  if (data && data.ok === false) {
+    if (!data.expired) notifyCloudTechnicalError('Sincronizar técnico', data.error);
+    return { ok: false, expired: Boolean(data.expired), error: data.error };
+  }
   return { ok: true, count: data?.count || 0 };
 }
 
@@ -984,7 +1041,10 @@ export async function createOrGetQuoteLink(quoteId) {
   const { data, error } = await sb.rpc('create_or_get_quote_link', {
     p_quote_id: String(quoteId || '')
   });
-  if (error) return { ok: false, error: error.message || 'Falta ejecutar supabase/quote_approval.sql en Supabase.' };
+  if (error) {
+    notifyCloudTechnicalError('Enlace cotización', error);
+    return { ok: false, error: error.message || 'Falta ejecutar supabase/quote_approval.sql en Supabase.' };
+  }
   return data || { ok: false, error: 'No se pudo generar el enlace.' };
 }
 
@@ -1177,7 +1237,10 @@ export async function createOrGetServiceConfirmationLink(workOrderId) {
   const { data, error } = await sb.rpc('create_or_get_service_confirmation_link', {
     p_work_order_id: String(workOrderId || '').trim()
   });
-  if (error) return { ok: false, error: error.message || 'No se pudo generar el enlace de confirmación.' };
+  if (error) {
+    notifyCloudTechnicalError('Enlace confirmación', error);
+    return { ok: false, error: error.message || 'No se pudo generar el enlace de confirmación.' };
+  }
   return data || { ok: false, error: 'Respuesta inválida.' };
 }
 

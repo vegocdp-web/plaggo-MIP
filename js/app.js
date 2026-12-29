@@ -1,5 +1,5 @@
 import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
-import { initErrorReporter, openManualErrorReportModal } from './components/errorReporter.js';
+import { initErrorReporter, openManualErrorReportModal, reportTechnicalError } from './components/errorReporter.js';
 import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
@@ -52,6 +52,7 @@ import {
   fetchTenantClientPortals,
   loginClientPortal,
   listenPasswordRecovery,
+  registerCloudErrorReporter,
   respondPublicServiceConfirmation,
   sendPasswordResetEmail,
   signInCloud,
@@ -1950,6 +1951,7 @@ initErrorReporter({
   getSession: () => store.getState().session,
   isOffline: () => store.isOffline()
 });
+registerCloudErrorReporter((msg, detail) => reportTechnicalError(msg, detail));
 initTrashSuction();
 listenPasswordRecovery(() => {
   passwordRecoveryActive = true;
