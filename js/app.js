@@ -1,4 +1,5 @@
 import { syncAiAssistant, toggleAiAssistant } from './components/aiAssistant.js';
+import { initErrorReporter, openManualErrorReportModal } from './components/errorReporter.js';
 import { enhanceLoginInputs, startLoginVerifier } from './components/loginVerifier.js';
 import { closeModal, openModal, showToast } from './components/modal.js';
 import { markAllNotificationsRead, markNotificationRead, renderNotificationsBellHTML } from './components/notificationsBell.js';
@@ -1547,6 +1548,7 @@ function renderApp() {
             })()}
             ${trial.isTrial ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Ver planes y suscribirme con Stripe">Prueba: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Ver planes</button>` : ''}
             ${trial.isSubscription && trial.isExpiringSoon ? `<button type="button" class="badge badge-warn" id="topbar-upload-proof-btn" style="cursor:pointer;" title="Clic para subir comprobante de renovación">Renovación: ${trial.daysLeft} día${trial.daysLeft === 1 ? '' : 's'} · Pagar</button>` : ''}
+            <button type="button" class="btn btn-sm" id="report-bug-btn" title="Reportar una falla técnica a soporte">${icon('alert-triangle', 14)} Reportar falla</button>
             <button type="button" class="ai-topbar-btn" id="ai-topbar-toggle" title="Asistente IA para Plaggo MIP y Manejo Integral de Plagas">
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
               <span>Asistente MIP · IA</span>
@@ -1683,6 +1685,7 @@ function renderApp() {
     renderApp();
   });
 
+  root.querySelector('#report-bug-btn')?.addEventListener('click', openManualErrorReportModal);
   root.querySelector('#ai-topbar-toggle')?.addEventListener('click', toggleAiAssistant);
   root.querySelector('#quick-theme-btn')?.addEventListener('click', (e) => {
     const btn = e.currentTarget;
@@ -1942,6 +1945,11 @@ function detectDevicePerformanceMode() {
 }
 
 detectDevicePerformanceMode();
+initErrorReporter({
+  getRoute: () => activeRoute,
+  getSession: () => store.getState().session,
+  isOffline: () => store.isOffline()
+});
 initTrashSuction();
 listenPasswordRecovery(() => {
   passwordRecoveryActive = true;

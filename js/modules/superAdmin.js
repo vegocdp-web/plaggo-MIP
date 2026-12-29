@@ -6,9 +6,12 @@ import {
   fetchSuperAdminDashboard,
   getCloudFileUrl,
   sendCloudEmail,
+  superAdminClearResolvedErrors,
+  superAdminDeleteErrorReport,
   superAdminDeleteTenant,
   superAdminQuickAction,
   superAdminRecordPayment,
+  superAdminResolveErrorReport,
   superAdminReviewPaymentProof,
   superAdminToggleUser,
   superAdminUpdateSettings,
@@ -18,6 +21,7 @@ import { buildWhatsAppUrl, escapeHtml, formatDate, formatDateTime } from '../uti
 
 let activeTab = 'tenants';
 let tenantFilter = 'all';
+let errorFilter = 'open';
 let searchTerm = '';
 let userSearch = '';
 let paymentSearch = '';
@@ -843,6 +847,13 @@ function drawSuperAdmin(container) {
   const payments = Array.isArray(data.payments) ? data.payments : [];
   const proofs = Array.isArray(data.proofs) ? data.proofs : [];
   const pendingProofsCount = proofs.filter((p) => p.status === 'pending').length;
+  const errorReports = Array.isArray(data.error_reports) ? data.error_reports : [];
+  const openErrorsCount = errorReports.filter((er) => er.status === 'open').length;
+  const filteredErrors = errorReports.filter((er) => {
+    if (errorFilter === 'open') return er.status === 'open';
+    if (errorFilter === 'resolved') return er.status === 'resolved';
+    return true;
+  });
 
   // Métricas globales
   const enriched = tenants.map((t) => ({ ...t, _status: getTenantComputedStatus(t), _contact: getPrimaryContact(t) }));
@@ -987,6 +998,9 @@ function drawSuperAdmin(container) {
       </button>
       <button type="button" class="tab-btn ${activeTab === 'users' ? 'active' : ''}" data-sa-tab="users">
         ${icon('users', 14)} Usuarios Globales (${allUsers.length})
+      </button>
+      <button type="button" class="tab-btn ${activeTab === 'errors' ? 'active' : ''}" data-sa-tab="errors">
+        ${icon('alert-triangle', 14)} Errores / Soporte ${openErrorsCount > 0 ? `<span class="badge badge-danger">${openErrorsCount}</span>` : `(${errorReports.length})`}
       </button>
       <button type="button" class="tab-btn ${activeTab === 'settings' ? 'active' : ''}" data-sa-tab="settings">
         ${icon('settings', 14)} Configuración Global
@@ -1266,6 +1280,61 @@ function drawSuperAdmin(container) {
             </tbody>
           </table>
         </div>
+      </div>
+    ` : activeTab === 'errors' ? `
+      <div class="card" style="padding:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+          <div>
+            <h3 style="margin:0;">Errores y Reportes Técnicos</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">Se agrupan errores iguales automáticamente y se purgan solos (resueltos &gt; 30d, tope 200 filas) para no consumir almacenamiento ni correos.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select class="select" id="sa-error-filter" style="min-width:150px;">
+              <option value="open" ${errorFilter === 'open' ? 'selected' : ''}>Abiertos (${openErrorsCount})</option>
+              <option value="resolved" ${errorFilter === 'resolved' ? 'selected' : ''}>Resueltos (${errorReports.length - openErrorsCount})</option>
+              <option value="all" ${errorFilter === 'all' ? 'selected' : ''}>Todos (${errorReports.length})</option>
+            </select>
+            ${errorReports.some((e) => e.status === 'resolved') ? `<button type="button" class="btn btn-sm" id="sa-clear-resolved-errors">${icon('trash', 13)} Limpiar resueltos</button>` : ''}
+          </div>
+        </div>
+
+        ${filteredErrors.length === 0 ? `
+          <div class="text-muted text-sm" style="text-align:center;padding:24px;">No hay reportes técnicos en esta vista.</div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${filteredErrors.map((er) => `
+              <div class="card" style="padding:12px 14px;margin:0;border-left:4px solid ${er.status === 'open' ? 'var(--danger)' : 'var(--ok)'};background:var(--surface-alt);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
+                      <span class="badge ${er.status === 'open' ? 'badge-danger' : 'badge-ok'}">${er.status === 'open' ? 'Abierto' : 'Resuelto'}</span>
+                      <span class="badge ${er.source === 'manual' ? 'badge-warn' : 'badge-primary'}">${er.source === 'manual' ? 'Manual' : 'Automático'}</span>
+                      ${Number(er.occurrence_count || 1) > 1 ? `<span class="badge badge-info">×${Number(er.occurrence_count)} veces</span>` : ''}
+                      <span class="mono text-xs text-muted">${escapeHtml(er.route || 'inicio')} · ${escapeHtml(er.app_version || '—')}</span>
+                    </div>
+                    <div class="fw-700 text-sm" style="margin-bottom:4px;">${escapeHtml(er.tenant_name || 'Sin empresa')} · ${escapeHtml(er.reporter_name || 'Usuario')} <span class="text-xs text-muted">(${escapeHtml(er.user_role || '—')})</span></div>
+                    <div class="text-sm" style="margin-bottom:6px;"><strong>Descripción del usuario:</strong> ${escapeHtml(er.user_description || '')}</div>
+                    <div class="mono text-xs" style="color:var(--danger);word-break:break-word;margin-bottom:4px;">${escapeHtml(er.error_message || '')}</div>
+                    <div class="text-xs text-muted">Última vez: ${escapeHtml(formatDateTime(er.last_seen_at))} · ${escapeHtml(er.device_info || '')}</div>
+                    ${er.error_stack ? `
+                      <details style="margin-top:6px;font-size:11px;">
+                        <summary style="cursor:pointer;color:var(--text-secondary);">Ver traza técnica</summary>
+                        <pre class="mono" style="margin:6px 0 0;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:6px;white-space:pre-wrap;word-break:break-word;font-size:10px;max-height:180px;overflow:auto;">${escapeHtml(er.error_stack)}</pre>
+                      </details>
+                    ` : ''}
+                    ${er.admin_notes ? `<div class="text-xs text-secondary" style="margin-top:6px;"><strong>Nota interna:</strong> ${escapeHtml(er.admin_notes)}</div>` : ''}
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${er.status === 'open'
+                      ? `<button type="button" class="btn btn-ok btn-sm" data-sa-err-resolve="${escapeHtml(er.id)}" data-next-status="resolved">${icon('check', 13)} Resuelto</button>`
+                      : `<button type="button" class="btn btn-sm" data-sa-err-resolve="${escapeHtml(er.id)}" data-next-status="open">Reabrir</button>`}
+                    <button type="button" class="btn btn-danger btn-sm" data-sa-err-delete="${escapeHtml(er.id)}" title="Eliminar reporte">${icon('trash', 13)}</button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
       </div>
     ` : `
       <form id="sa-global-settings-form">
@@ -1585,6 +1654,58 @@ function drawSuperAdmin(container) {
         return;
       }
       showToast(nextActive ? 'Usuario activado.' : 'Usuario desactivado.', 'ok');
+      refreshDashboard(container);
+    });
+  });
+
+  // Eventos de pestaña Errores / Soporte
+  container.querySelector('#sa-error-filter')?.addEventListener('change', (e) => {
+    errorFilter = e.target.value;
+    drawSuperAdmin(container);
+  });
+
+  container.querySelector('#sa-clear-resolved-errors')?.addEventListener('click', async () => {
+    if (data.isLocalPreview) return;
+    if (!window.confirm('¿Eliminar todos los reportes técnicos ya marcados como resueltos?')) return;
+    const res = await superAdminClearResolvedErrors();
+    if (!res?.ok) {
+      showToast(res?.error || 'No se pudieron limpiar los reportes.', 'danger');
+      return;
+    }
+    showToast(`Se limpiaron ${res.deleted || 0} reporte(s) resuelto(s).`, 'ok');
+    refreshDashboard(container);
+  });
+
+  container.querySelectorAll('[data-sa-err-resolve]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (data.isLocalPreview) return;
+      const reportId = btn.dataset.saErrResolve;
+      const nextStatus = btn.dataset.nextStatus || 'resolved';
+      btn.disabled = true;
+      const res = await superAdminResolveErrorReport(reportId, nextStatus);
+      if (!res?.ok) {
+        btn.disabled = false;
+        showToast(res?.error || 'No se pudo actualizar el reporte.', 'danger');
+        return;
+      }
+      showToast(nextStatus === 'resolved' ? 'Reporte marcado como resuelto.' : 'Reporte reabierto.', 'ok');
+      refreshDashboard(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-err-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (data.isLocalPreview) return;
+      const reportId = btn.dataset.saErrDelete;
+      if (!window.confirm('¿Eliminar este reporte técnico?')) return;
+      btn.disabled = true;
+      const res = await superAdminDeleteErrorReport(reportId);
+      if (!res?.ok) {
+        btn.disabled = false;
+        showToast(res?.error || 'No se pudo eliminar el reporte.', 'danger');
+        return;
+      }
+      showToast('Reporte eliminado.', 'ok');
       refreshDashboard(container);
     });
   });

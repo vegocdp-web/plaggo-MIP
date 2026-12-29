@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plaggo-mip-pwa-v169';
+const CACHE_NAME = 'plaggo-mip-pwa-v170';
 
 const APP_SHELL = [
   './',
@@ -21,6 +21,7 @@ const APP_SHELL = [
   './js/components/aiAssistant.js',
   './js/components/croquisEditor.js',
   './js/components/documentExporter.js',
+  './js/components/errorReporter.js',
   './js/components/loginVerifier.js',
   './js/components/modal.js',
   './js/components/notificationsBell.js',

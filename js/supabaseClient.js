@@ -1203,3 +1203,68 @@ export async function respondPublicServiceConfirmation({ token, decision, name =
   if (error) return { ok: false, error: error.message || 'No se pudo guardar tu respuesta.' };
   return data || { ok: false, error: 'Respuesta inválida.' };
 }
+
+// --- Reportes Técnicos de Errores (0 correos, auto-limpieza en BD) ---
+export async function submitErrorReport({
+  source = 'auto',
+  route = '',
+  errorMessage = '',
+  errorStack = '',
+  userDescription = '',
+  deviceInfo = '',
+  appVersion = '',
+  fingerprint = '',
+  reporterName = '',
+  userRole = ''
+}) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  try {
+    const { data, error } = await sb.rpc('submit_error_report', {
+      p_source: source === 'manual' ? 'manual' : 'auto',
+      p_route: String(route || ''),
+      p_error_message: String(errorMessage || ''),
+      p_error_stack: String(errorStack || ''),
+      p_user_description: String(userDescription || '').trim(),
+      p_device_info: String(deviceInfo || ''),
+      p_app_version: String(appVersion || ''),
+      p_fingerprint: String(fingerprint || ''),
+      p_reporter_name: String(reporterName || ''),
+      p_user_role: String(userRole || '')
+    });
+    if (error) return { ok: false, error: error.message || 'No se pudo registrar el reporte.' };
+    return data || { ok: false, error: 'Respuesta inválida.' };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Error de red al enviar el reporte.' };
+  }
+}
+
+export async function superAdminResolveErrorReport(reportId, status = 'resolved', adminNotes = '') {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_resolve_error_report', {
+    p_report_id: String(reportId || ''),
+    p_status: status === 'open' ? 'open' : 'resolved',
+    p_admin_notes: String(adminNotes || '')
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo actualizar el reporte.' };
+  return data || { ok: true };
+}
+
+export async function superAdminDeleteErrorReport(reportId) {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_delete_error_report', {
+    p_report_id: String(reportId || '')
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo eliminar el reporte.' };
+  return data || { ok: true };
+}
+
+export async function superAdminClearResolvedErrors() {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: 'Supabase no disponible.' };
+  const { data, error } = await sb.rpc('super_admin_clear_resolved_errors');
+  if (error) return { ok: false, error: error.message || 'No se pudieron limpiar los reportes resueltos.' };
+  return data || { ok: true };
+}
