@@ -145,9 +145,9 @@ function buildPortalCertHTML(cert, data) {
   return `
     <div class="doc-sheet cert-landscape">
       <div class="doc-header">
-        <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;flex:1;">
           ${renderCompanyDocLogo(company, 52)}
-          <div>
+          <div style="min-width:0;">
             <div class="text-xs fw-700" style="color:var(--primary);">
               ${isNom256
                 ? `CERTIFICADO DE ${escapeHtml(serviceCategory.toUpperCase())} — NOM-256-SSA1-2012 (MÉXICO)`
@@ -165,9 +165,9 @@ function buildPortalCertHTML(cert, data) {
             </div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
           <div style="text-align:right;">
-            <div class="mono" style="font-size:17px;font-weight:700;color:var(--primary);">${escapeHtml(cert.folio)}</div>
+            <div class="mono" style="font-size:17px;font-weight:700;color:var(--primary);white-space:nowrap;">${escapeHtml(cert.folio)}</div>
             <div class="text-xs">Expedición: <strong>${formatDate(cert.issuedAt, region.locale)}</strong></div>
             <div class="text-xs">Vigencia / Próximo: <strong>${formatDate(cert.nextServiceDate, region.locale)}</strong></div>
           </div>

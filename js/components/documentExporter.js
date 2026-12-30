@@ -172,12 +172,13 @@ async function generatePdfBlobFromHtml(htmlContent) {
   const decoratedHtml = applyCompanyPdfBranding(htmlContent);
   const html2pdf = await loadHtml2Pdf();
   const isLandscape = /cert-landscape/.test(decoratedHtml);
-  const renderWidth = isLandscape ? 1020 : 740;
+  const baseWidth = isLandscape ? 1020 : 740;
 
-  // Posicionar en (0, 0) detrás de #app-root (SIN left:-9999px ni opacity:0)
-  // para evitar cualquier recorte horizontal o vertical en html2canvas
+  // Posicionar en (0, 0) detrás de #app-root (sin left:-9999px ni position:fixed)
+  // y desactivar auto-inflado de texto de iOS WebKit
   const host = document.createElement('div');
-  host.style.cssText = `position:absolute;left:0;top:0;width:${renderWidth}px;background:#ffffff;color:#0f172a;padding:0;margin:0;pointer-events:none;z-index:-1;`;
+  host.className = 'pdf-export-host';
+  host.style.cssText = `position:absolute;left:0;top:0;width:${baseWidth}px;background:#ffffff;color:#0f172a;padding:0;margin:0;pointer-events:none;z-index:-1;-webkit-text-size-adjust:none;text-size-adjust:none;`;
   host.innerHTML = decoratedHtml;
   document.body.appendChild(host);
 
@@ -188,7 +189,7 @@ async function generatePdfBlobFromHtml(htmlContent) {
     target.style.boxShadow = 'none';
     target.style.padding = isLandscape ? '10px 16px' : '8px 12px';
     target.style.maxWidth = 'none';
-    target.style.width = `${renderWidth}px`;
+    target.style.width = `${baseWidth}px`;
     target.style.margin = '0';
 
     // Esperar a que todas las imágenes (logo, firmas, fotos) estén decodificadas
@@ -196,17 +197,30 @@ async function generatePdfBlobFromHtml(htmlContent) {
     await Promise.all(imgs.map((img) => (
       img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })
     )));
+    try {
+      await document.fonts?.ready;
+    } catch {
+      // Continuar si el navegador no expone FontFaceSet.ready
+    }
 
-    // Esperar un frame de pintado antes de capturar
+    // Esperar dos frames de pintado antes de medir
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
 
-    let fullHeight = Math.max(target.scrollHeight, target.offsetHeight) + 20;
-    if (isLandscape && fullHeight > 750) {
-      const fitRatio = Math.max(0.72, 740 / fullHeight);
-      target.style.zoom = String(fitRatio);
+    const fullHeight = Math.max(target.scrollHeight, target.offsetHeight) + 16;
+    let captureEl = target;
+    let canvasWidth = baseWidth;
+
+    // Sin CSS zoom (html2canvas lo desalinea en iOS): ampliar lienzo si un certificado es muy alto
+    if (isLandscape && fullHeight > 775) {
+      canvasWidth = Math.min(1380, Math.ceil(fullHeight * 1.30));
+      host.style.width = `${canvasWidth}px`;
+      target.style.margin = '0 auto';
+      captureEl = host;
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-      fullHeight = Math.min(755, Math.ceil(fullHeight * fitRatio));
     }
+
+    // Cuidar el límite de memoria de canvas en iOS Safari (~16.7 MP)
+    const safeScale = (canvasWidth * fullHeight * 4) > 12000000 ? 1.5 : 2;
 
     const blob = await html2pdf()
       .set({
@@ -214,7 +228,7 @@ async function generatePdfBlobFromHtml(htmlContent) {
         filename: 'documento.pdf',
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
-          scale: 2,
+          scale: safeScale,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
@@ -222,17 +236,43 @@ async function generatePdfBlobFromHtml(htmlContent) {
           y: 0,
           scrollX: 0,
           scrollY: 0,
-          width: renderWidth,
+          width: canvasWidth,
           height: fullHeight,
-          windowWidth: renderWidth,
-          windowHeight: fullHeight
+          windowWidth: Math.max(canvasWidth, 1200),
+          windowHeight: Math.max(fullHeight, 900),
+          onclone(clonedDoc) {
+            const st = clonedDoc.createElement('style');
+            st.textContent = `
+              html, body {
+                overflow: visible !important;
+                max-width: none !important;
+                -webkit-text-size-adjust: none !important;
+                text-size-adjust: none !important;
+              }
+              .pdf-export-host,
+              .pdf-export-host * {
+                -webkit-text-size-adjust: none !important;
+                text-size-adjust: none !important;
+                font-family: Arial, Helvetica, sans-serif !important;
+                letter-spacing: 0 !important;
+                word-spacing: normal !important;
+                font-kerning: none !important;
+                font-variant-ligatures: none !important;
+                font-feature-settings: "kern" 0, "liga" 0 !important;
+              }
+              .pdf-export-host .mono {
+                font-family: "Courier New", Courier, monospace !important;
+              }
+            `;
+            clonedDoc.head.appendChild(st);
+          }
         },
         jsPDF: { unit: 'mm', format: 'letter', orientation: isLandscape ? 'landscape' : 'portrait' },
         pagebreak: isLandscape
           ? { mode: [] }
           : { mode: ['css', 'legacy'], avoid: ['tr', '.doc-sigs', '.qr-label-card', '.doc-totals-row'] }
       })
-      .from(target)
+      .from(captureEl)
       .outputPdf('blob');
     return blob;
   } finally {
