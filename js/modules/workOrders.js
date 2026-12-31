@@ -13,6 +13,7 @@ import {
   escapeHtml,
   formatDateTime,
   formatMoney,
+  formatQuantityDisplay,
   formatTimeShort,
   getWorkOrderActivityAlert,
   hasScheduleOverlap,
@@ -208,7 +209,7 @@ function buildWorkOrderPrintableHTML(wo) {
                 <td>${escapeHtml(p.lab || '—')}</td>
                 <td class="mono" style="font-size:10px;">${escapeHtml(p.registry || '—')}</td>
                 <td class="mono" style="font-size:10px;">${escapeHtml(p.lot || '—')}</td>
-                <td>${escapeHtml(p.dose || 'Conforme etiqueta')}${p.qty ? ` (${escapeHtml(String(p.qty))} ${escapeHtml(p.unit || '')})` : ''}</td>
+                <td>${escapeHtml(p.dose || 'Conforme etiqueta')}${formatQuantityDisplay(p.qty, p.unit) ? ` (${escapeHtml(formatQuantityDisplay(p.qty, p.unit))})` : ''}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -337,7 +338,7 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
         }));
 
   const activitySlots = Array.from({ length: 5 }, (_, i) => existingActivities[i] || { activity: '', area: '', pest: '', notes: '' });
-  const pesticideSlots = Array.from({ length: 5 }, (_, i) => existingPesticides[i] || { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: 'ml', deductedFromStock: false });
+  const pesticideSlots = Array.from({ length: 5 }, (_, i) => existingPesticides[i] || { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: '', deductedFromStock: false });
   const deviceSlots = Array.from({ length: 5 }, (_, i) => existingDevices[i] || { type: '', brand: '', qty: '', area: '', notes: '' });
 
   openModal({
@@ -513,9 +514,9 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
                 <div class="form-group" style="margin-bottom:0;">
                   ${idx === 0 ? '<label class="form-label">Cant. a usar</label>' : ''}
                   <input type="hidden" data-pest-inv-id="${idx}" value="${escapeHtml(slot.inventoryId || '')}">
-                  <input type="hidden" data-pest-unit="${idx}" value="${escapeHtml(slot.unit || 'ml')}">
+                  <input type="hidden" data-pest-unit="${idx}" value="${escapeHtml(slot.unit || '')}">
                   <input type="hidden" data-pest-deducted="${idx}" value="${slot.deductedFromStock ? '1' : ''}">
-                  <input type="number" step="0.1" min="0" class="input" data-pest-qty="${idx}" value="${escapeHtml(String(slot.qty || ''))}" placeholder="${escapeHtml(slot.unit || 'ml')}" ${slot.deductedFromStock ? 'readonly title="Ya descontado del inventario"' : ''}>
+                  <input type="text" class="input" data-pest-qty="${idx}" value="${escapeHtml(String(slot.qty ?? ''))}" placeholder="${escapeHtml(slot.inventoryId && slot.unit ? `Ej. 5 ${slot.unit}` : 'Ej. 2 L / 50 g / 4 pzas')}" ${slot.deductedFromStock ? 'readonly title="Ya descontado del inventario"' : ''}>
                 </div>
               </div>
             `).join('')}
@@ -671,9 +672,9 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
         if (regInp) regInp.value = inv.registryCode || '';
         if (lotInp) lotInp.value = inv.lot || '';
         if (invIdInp) invIdInp.value = inv.id;
-        if (unitInp) unitInp.value = inv.unit || 'ml';
+        if (unitInp) unitInp.value = inv.unit || '';
         if (qtyInp) {
-          qtyInp.placeholder = inv.unit || 'ml';
+          qtyInp.placeholder = inv.unit ? `Ej. 5 ${inv.unit}` : 'Ej. 2 L / 50 g / 4 pzas';
           qtyInp.focus();
         }
         e.target.value = '';
@@ -748,11 +749,11 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
           const lot = modalEl.querySelector(`[data-pest-lot="${i}"]`)?.value.trim() || '';
           const dose = modalEl.querySelector(`[data-pest-dose="${i}"]`)?.value.trim() || '';
           const inventoryId = modalEl.querySelector(`[data-pest-inv-id="${i}"]`)?.value.trim() || '';
-          const unit = modalEl.querySelector(`[data-pest-unit="${i}"]`)?.value.trim() || 'ml';
+          const unit = modalEl.querySelector(`[data-pest-unit="${i}"]`)?.value.trim() || '';
           const deductedFromStock = modalEl.querySelector(`[data-pest-deducted="${i}"]`)?.value === '1';
-          const qtyVal = Number(modalEl.querySelector(`[data-pest-qty="${i}"]`)?.value || 0);
+          const qtyRaw = (modalEl.querySelector(`[data-pest-qty="${i}"]`)?.value || '').trim();
           if (name) {
-            pesticides.push({ inventoryId: inventoryId || null, type, name, lab, registry, lot, dose, qty: qtyVal > 0 ? qtyVal : '', unit, deductedFromStock });
+            pesticides.push({ inventoryId: inventoryId || null, type, name, lab, registry, lot, dose, qty: qtyRaw, unit, deductedFromStock });
           }
         }
 
@@ -785,7 +786,7 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
             lot: p.lot || '',
             dose: p.dose || 'Conforme etiqueta',
             qty: p.qty || '',
-            unit: p.unit || 'ml',
+            unit: p.unit || '',
             deductedFromStock: Boolean(p.deductedFromStock),
             method: p.type
           })),

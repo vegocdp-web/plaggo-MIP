@@ -12,6 +12,7 @@ import {
   EMAIL_PROVIDERS,
   escapeHtml,
   formatDate,
+  formatQuantityDisplay,
   formatTimeShort,
   generateDemoFindingPhoto,
   generateId,
@@ -279,7 +280,7 @@ function initDraftForWorkOrder(wo) {
     activities: Array.from({ length: 5 }, (_, i) => woActs[i] || { done: false, activity: '', area: '', pest: '', notes: '' }),
     pesticides: Array.from({ length: 5 }, (_, i) => {
       const p = woPests[i];
-      if (!p) return { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: 'ml', method: 'Aspersión dirigida' };
+      if (!p) return { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: '', method: 'Aspersión dirigida' };
       const invMatch = tenant.inventory.find((inv) => inv.id === p.inventoryId || inv.name.toLowerCase() === String(p.name || '').toLowerCase());
       return {
         inventoryId: invMatch?.id || p.inventoryId || '',
@@ -290,7 +291,7 @@ function initDraftForWorkOrder(wo) {
         lot: p.lot || invMatch?.lot || '',
         dose: p.dose || 'Conforme etiqueta',
         qty: p.qty || '',
-        unit: invMatch?.unit || p.unit || 'ml',
+        unit: invMatch?.unit || p.unit || '',
         deductedFromStock: Boolean(p.deductedFromStock),
         method: p.method || APPLICATION_METHODS[0]
       };
@@ -360,7 +361,7 @@ function initDraftFromExistingReport(wo, rep) {
     activities: Array.from({ length: 5 }, (_, i) => acts[i] ? { ...acts[i], done: true } : { done: false, activity: '', area: '', pest: '', notes: '' }),
     pesticides: Array.from({ length: 5 }, (_, i) => {
       const c = chems[i];
-      if (!c) return { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: 'ml', method: 'Aspersión dirigida' };
+      if (!c) return { inventoryId: '', type: PESTICIDE_TYPES[0], name: '', lab: '', registry: '', lot: '', dose: '', qty: '', unit: '', method: 'Aspersión dirigida' };
       return {
         inventoryId: c.inventoryId || '',
         type: c.type || PESTICIDE_TYPES[0],
@@ -370,7 +371,7 @@ function initDraftFromExistingReport(wo, rep) {
         lot: c.lot || '',
         dose: c.dose || '',
         qty: c.qty || '',
-        unit: c.unit || 'ml',
+        unit: c.unit || '',
         method: c.method || APPLICATION_METHODS[0]
       };
     }),
@@ -548,7 +549,7 @@ export function buildFieldReportPrintableHTML(wo, report) {
                 <td>${escapeHtml(c.lab || '—')}</td>
                 <td class="mono" style="font-size:10px;">${escapeHtml(c.registry || '—')}</td>
                 <td class="mono" style="font-size:10px;">${escapeHtml(c.lot || '—')}</td>
-                <td>${escapeHtml(c.dose || '')} ${c.qty ? `(${c.qty} ${escapeHtml(c.unit || '')})` : ''}</td>
+                <td>${escapeHtml(c.dose || '')}${formatQuantityDisplay(c.qty, c.unit) ? ` (${escapeHtml(formatQuantityDisplay(c.qty, c.unit))})` : ''}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -828,7 +829,7 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
                   <td>${escapeHtml(a.lab || '—')}</td>
                   <td class="mono">${escapeHtml(a.registry || '—')}</td>
                   <td class="mono">${escapeHtml(a.lot || '—')}</td>
-                  <td>${escapeHtml(a.dose || '')} ${a.qty ? `(${a.qty} ${escapeHtml(a.unit || '')})` : ''}</td>
+                  <td>${escapeHtml(a.dose || '')}${formatQuantityDisplay(a.qty, a.unit) ? ` (${escapeHtml(formatQuantityDisplay(a.qty, a.unit))})` : ''}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1246,7 +1247,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
 
         <div class="alert" style="margin-bottom:8px;flex-direction:column;gap:4px;">
           <div class="text-xs"><strong>Actividades (${actsPreview.length}):</strong> ${actsPreview.length ? actsPreview.map((a) => `${escapeHtml(a.activity)} (${escapeHtml(a.area || 'General')})`).join(' · ') : 'Ninguna'}</div>
-          <div class="text-xs"><strong>Pesticidas (${pestsPreview.length}):</strong> ${pestsPreview.length ? pestsPreview.map((p) => `${escapeHtml(p.name)}${p.lab ? ` [${escapeHtml(p.lab)}]` : ''}${p.qty ? ` — ${p.qty} ${escapeHtml(p.unit || '')}` : ''}`).join(' · ') : 'Ninguno'}</div>
+          <div class="text-xs"><strong>Pesticidas (${pestsPreview.length}):</strong> ${pestsPreview.length ? pestsPreview.map((p) => `${escapeHtml(p.name)}${p.lab ? ` [${escapeHtml(p.lab)}]` : ''}${formatQuantityDisplay(p.qty, p.unit) ? ` — ${escapeHtml(formatQuantityDisplay(p.qty, p.unit))}` : ''}`).join(' · ') : 'Ninguno'}</div>
           <div class="text-xs"><strong>Dispositivos (${devsPreview.length}):</strong> ${devsPreview.length ? devsPreview.map((d) => `${escapeHtml(d.type || d.brand)} (${escapeHtml(String(d.qty || '1'))})`).join(' · ') : 'Ninguno'}</div>
         </div>
 
@@ -1315,7 +1316,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                   </div>
                   <div class="wo-slot-field">
                     <span class="wo-slot-lbl">Cant.</span>
-                    <input type="number" step="0.1" min="0" class="input" data-fr-pest-qty="${idx}" value="${escapeHtml(String(p.qty || ''))}" placeholder="0">
+                    <input type="text" class="input" data-fr-pest-qty="${idx}" value="${escapeHtml(String(p.qty ?? ''))}" placeholder="Ej. 2 L / 50 g / 4 pzas">
                   </div>
                 </div>
               `).join('')}
@@ -1996,8 +1997,8 @@ export function renderFieldReport(container, { navigate, params = {} }) {
         registry: p.registry.trim(),
         lot: (p.lot || '').trim(),
         dose: p.dose.trim() || 'Conforme etiqueta',
-        qty: Number(p.qty || 0),
-        unit: p.unit || 'ml',
+        qty: String(p.qty ?? '').trim(),
+        unit: p.unit || '',
         deductedFromStock: Boolean(p.deductedFromStock),
         method: p.method || p.type
       }));

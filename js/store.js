@@ -18,7 +18,7 @@ import {
   syncTechnicianCloudRecords,
   upsertCloudRecord
 } from './supabaseClient.js';
-import { addDaysISO, calcTotals, frequencyToDays, generateId, generateVerifyToken, nextFolio, todayISO } from './utils.js';
+import { addDaysISO, calcTotals, formatQuantityDisplay, frequencyToDays, generateId, generateVerifyToken, nextFolio, parseQuantityNumber, todayISO } from './utils.js';
 
 export const PLAN_TIERS = {
   micro: {
@@ -1719,7 +1719,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     let deductedCount = 0;
 
     for (const p of list) {
-      const qtyNum = Number(p.qty || 0);
+      const qtyNum = parseQuantityNumber(p.qty);
       if (!p.inventoryId || qtyNum <= 0 || p.deductedFromStock) continue;
       const invItem = tenant.inventory.find((i) => i.id === p.inventoryId);
       if (!invItem) continue;
@@ -1741,7 +1741,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
 
     if (Array.isArray(wo.plannedProducts)) {
       for (const pp of wo.plannedProducts) {
-        if (pp.inventoryId && Number(pp.qty || 0) > 0) pp.deductedFromStock = true;
+        if (pp.inventoryId && parseQuantityNumber(pp.qty) > 0) pp.deductedFromStock = true;
       }
     }
     return deductedCount;
@@ -1879,7 +1879,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     const productsApplied = [];
     for (const app of reportInput.chemicalApplications || []) {
       const invItem = app.inventoryId ? tenant.inventory.find((i) => i.id === app.inventoryId) : null;
-      const qtyNum = Number(app.qty || 0);
+      const qtyNum = parseQuantityNumber(app.qty);
       if (invItem && qtyNum > 0) {
         if (!app.deductedFromStock) {
           invItem.stock = Math.max(0, Math.round((invItem.stock - qtyNum) * 100) / 100);
@@ -1902,7 +1902,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
           registryCode: invItem.registryCode || app.registry || '',
           lot: invItem.lot || app.lot || '',
           dose: app.dose || 'Conforme etiqueta',
-          qtyUsed: `${qtyNum} ${invItem.unit}`,
+          qtyUsed: formatQuantityDisplay(app.qty, invItem.unit) || `${qtyNum} ${invItem.unit}`,
           method: app.method || 'Aspersión dirigida'
         });
       } else if (app.productName) {
@@ -1913,7 +1913,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
           registryCode: app.registry || app.registryCode || '',
           lot: app.lot || '',
           dose: app.dose || 'Conforme etiqueta',
-          qtyUsed: qtyNum > 0 ? `${qtyNum} ${app.unit || 'u'}` : 'Aplicado en sitio',
+          qtyUsed: formatQuantityDisplay(app.qty, app.unit || '') || 'Aplicado en sitio',
           method: app.method || app.type || 'Aplicación dirigida'
         });
       }
@@ -2020,7 +2020,6 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
       if (cert) {
         const productsApplied = (reportInput.chemicalApplications || []).map((app) => {
           const invItem = app.inventoryId ? tenant.inventory.find((i) => i.id === app.inventoryId) : null;
-          const qtyNum = Number(app.qty || 0);
           return {
             productName: invItem?.name || app.productName,
             brand: invItem?.brand || app.lab || app.brand || '',
@@ -2028,7 +2027,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
             registryCode: invItem?.registryCode || app.registry || app.registryCode || '',
             lot: invItem?.lot || app.lot || '',
             dose: app.dose || 'Conforme etiqueta',
-            qtyUsed: qtyNum > 0 ? `${qtyNum} ${invItem?.unit || app.unit || 'u'}` : 'Aplicado en sitio',
+            qtyUsed: formatQuantityDisplay(app.qty, invItem?.unit || app.unit || '') || 'Aplicado en sitio',
             method: app.method || app.type || 'Aplicación dirigida'
           };
         });

@@ -3335,7 +3335,7 @@ table.table {
 }
 
 .wo-slot-pesticides {
-  grid-template-columns: 28px 0.9fr 1.05fr 0.8fr 0.8fr 0.65fr 0.8fr 0.65fr;
+  grid-template-columns: 28px 0.85fr 1.05fr 0.75fr 0.8fr 0.6fr 0.75fr 0.95fr;
 }
 
 .wo-slot-devices {

@@ -13,6 +13,21 @@ export function formatMoney(amount, region = { currencyCode: 'MXN', currencySymb
   }
 }
 
+export function parseQuantityNumber(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const str = String(raw ?? '').trim().replace(',', '.');
+  const m = str.match(/^\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : 0;
+}
+
+export function formatQuantityDisplay(qty, unit = '') {
+  const raw = String(qty ?? '').trim();
+  if (!raw || raw === '0') return '';
+  if (/[a-zA-Z]/.test(raw)) return raw;
+  const cleanUnit = String(unit || '').trim();
+  return cleanUnit ? `${raw} ${cleanUnit}` : raw;
+}
+
 export function formatDate(iso, locale = 'es-MX') {
   if (!iso) return '—';
   const clean = String(iso).slice(0, 10);
