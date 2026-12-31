@@ -850,8 +850,67 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
           `).join('')}
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title" style="margin:0;">Fotos del Reporte (${(report.devicePhotos || []).length + (report.photos || []).length})</h3>
+          <span class="text-xs text-muted">Puedes eliminar cualquier foto subida por error.</span>
+        </div>
+        ${((report.devicePhotos || []).length + (report.photos || []).length) === 0
+          ? '<p class="text-xs text-muted" style="margin:0;">Este reporte no tiene fotos adjuntas.</p>'
+          : `
+            <div class="photo-grid">
+              ${(report.devicePhotos || []).map((p, idx) => {
+                const safeImg = sanitizeImageSrc(p.dataUrl);
+                return `
+                  <div class="photo-card">
+                    ${safeImg ? `<img src="${safeImg}" alt="Foto dispositivo ${idx + 1}">` : ''}
+                    <div class="photo-card-body">
+                      <div class="text-xs fw-600" style="margin-bottom:4px;">${escapeHtml(p.stationCode ? `${p.stationCode} · ` : '')}${escapeHtml(p.deviceType || 'Dispositivo')}</div>
+                      <div class="text-xs text-muted" style="margin-bottom:6px;">${escapeHtml(p.caption || 'Sin descripción')}</div>
+                      <button type="button" class="btn btn-sm btn-danger btn-block" data-comp-del-dev-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+              ${(report.photos || []).map((p, idx) => {
+                const safeImg = sanitizeImageSrc(p.dataUrl);
+                return `
+                  <div class="photo-card">
+                    ${safeImg ? `<img src="${safeImg}" alt="Foto falla ${idx + 1}">` : ''}
+                    <div class="photo-card-body">
+                      <div class="text-xs fw-600" style="margin-bottom:4px;">${escapeHtml(p.category || 'Falla general')}</div>
+                      <div class="text-xs text-muted" style="margin-bottom:6px;">${escapeHtml(p.caption || 'Sin descripción')}</div>
+                      <button type="button" class="btn btn-sm btn-danger btn-block" data-comp-del-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+      </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-comp-del-dev-photo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!window.confirm('¿Eliminar esta foto del reporte?')) return;
+      const nextDevPhotos = (report.devicePhotos || []).filter((_, i) => i !== Number(btn.dataset.compDelDevPhoto));
+      const updated = store.updateServiceReport(report.id, { ...report, devicePhotos: nextDevPhotos });
+      showToast('Foto eliminada del reporte.', 'info');
+      renderCompletedReportView(container, wo, updated || { ...report, devicePhotos: nextDevPhotos }, { navigate });
+    });
+  });
+
+  container.querySelectorAll('[data-comp-del-photo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!window.confirm('¿Eliminar esta foto del reporte?')) return;
+      const nextPhotos = (report.photos || []).filter((_, i) => i !== Number(btn.dataset.compDelPhoto));
+      const updated = store.updateServiceReport(report.id, { ...report, photos: nextPhotos });
+      showToast('Foto eliminada del reporte.', 'info');
+      renderCompletedReportView(container, wo, updated || { ...report, photos: nextPhotos }, { navigate });
+    });
+  });
 
   container.querySelector('#back-wo-btn')?.addEventListener('click', () => {
     viewMode = 'list';
@@ -1500,7 +1559,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                       <select class="select" data-dev-photo-type="${idx}" style="flex:1;min-width:110px;">
                         ${['Cebadero', 'Trampa de captura', 'Lámpara UV', 'Estación / Otro'].map((t) => `<option value="${t}" ${p.deviceType === t ? 'selected' : ''}>${t}</option>`).join('')}
                       </select>
-                      <button type="button" class="btn btn-sm btn-danger" data-del-dev-photo="${idx}">${icon('trash', 13)}</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-del-dev-photo="${idx}">${icon('trash', 13)} Eliminar</button>
                     </div>
                   </div>
                 </div>
@@ -1541,7 +1600,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                     <select class="select" data-photo-cat="${idx}">
                       ${['Estructural', 'Limpieza / Saneamiento', 'Almacenamiento', 'Operativa'].map((c) => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${c}</option>`).join('')}
                     </select>
-                    <button type="button" class="btn btn-sm btn-danger" data-del-photo="${idx}">${icon('trash', 13)}</button>
+                    <button type="button" class="btn btn-sm btn-danger" data-del-photo="${idx}">${icon('trash', 13)} Eliminar</button>
                   </div>
                 </div>
               </div>
@@ -1937,7 +1996,12 @@ export function renderFieldReport(container, { navigate, params = {} }) {
   container.querySelectorAll('[data-dev-photo-caption]').forEach((inp) => inp.addEventListener('input', (e) => { draft.devicePhotos[Number(inp.dataset.devPhotoCaption)].caption = e.target.value; }));
   container.querySelectorAll('[data-dev-photo-station]').forEach((sel) => sel.addEventListener('change', (e) => { draft.devicePhotos[Number(sel.dataset.devPhotoStation)].stationCode = e.target.value; }));
   container.querySelectorAll('[data-dev-photo-type]').forEach((sel) => sel.addEventListener('change', (e) => { draft.devicePhotos[Number(sel.dataset.devPhotoType)].deviceType = e.target.value; }));
-  container.querySelectorAll('[data-del-dev-photo]').forEach((btn) => btn.addEventListener('click', () => { draft.devicePhotos.splice(Number(btn.dataset.delDevPhoto), 1); renderFieldReport(container, { navigate }); }));
+  container.querySelectorAll('[data-del-dev-photo]').forEach((btn) => btn.addEventListener('click', () => {
+    if (!window.confirm('¿Eliminar esta foto del reporte?')) return;
+    draft.devicePhotos.splice(Number(btn.dataset.delDevPhoto), 1);
+    showToast('Foto eliminada.', 'info', 2200);
+    renderFieldReport(container, { navigate });
+  }));
 
   const handleFindingPhotoFiles = async (fileList) => {
     for (const f of Array.from(fileList || [])) {
@@ -1959,7 +2023,12 @@ export function renderFieldReport(container, { navigate, params = {} }) {
   });
   container.querySelectorAll('[data-photo-caption]').forEach((inp) => inp.addEventListener('input', (e) => { draft.photos[Number(inp.dataset.photoCaption)].caption = e.target.value; }));
   container.querySelectorAll('[data-photo-cat]').forEach((sel) => sel.addEventListener('change', (e) => { draft.photos[Number(sel.dataset.photoCat)].category = e.target.value; }));
-  container.querySelectorAll('[data-del-photo]').forEach((btn) => btn.addEventListener('click', () => { draft.photos.splice(Number(btn.dataset.delPhoto), 1); renderFieldReport(container, { navigate }); }));
+  container.querySelectorAll('[data-del-photo]').forEach((btn) => btn.addEventListener('click', () => {
+    if (!window.confirm('¿Eliminar esta foto del reporte?')) return;
+    draft.photos.splice(Number(btn.dataset.delPhoto), 1);
+    showToast('Foto eliminada.', 'info', 2200);
+    renderFieldReport(container, { navigate });
+  }));
 
   // 5. Cierre y Firmas
   container.querySelector('#fr-reentry')?.addEventListener('input', (e) => { draft.reentryHours = Number(e.target.value || 0); });

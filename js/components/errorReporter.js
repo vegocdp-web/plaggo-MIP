@@ -11,7 +11,7 @@ import { submitErrorReport } from '../supabaseClient.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from './modal.js';
 
-export const APP_VERSION = 'v177';
+export const APP_VERSION = 'v178';
 
 const REPORTED_KEY = 'plaggo_err_reported_fps_v1';
 let initialized = false;
