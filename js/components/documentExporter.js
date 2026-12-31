@@ -217,14 +217,26 @@ async function generatePdfBlobFromHtml(htmlContent) {
       target.style.margin = '0 auto';
       captureEl = host;
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    } else {
+      // Garantizar que reportes verticales (iPhone y Android) nunca se recorten a la derecha
+      const naturalW = Math.ceil(Math.max(baseWidth, target.scrollWidth || 0));
+      if (naturalW > canvasWidth) {
+        canvasWidth = Math.min(naturalW, 960);
+        host.style.width = `${canvasWidth}px`;
+        target.style.width = `${canvasWidth}px`;
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+      }
     }
 
-    // Cuidar el límite de memoria de canvas en iOS Safari (~16.7 MP)
-    const safeScale = (canvasWidth * fullHeight * 4) > 12000000 ? 1.5 : 2;
+    // Recalcular altura final exacta tras fijar el ancho
+    const finalHeight = Math.max(target.scrollHeight, target.offsetHeight) + 16;
+
+    // Cuidar el límite de memoria de canvas en iOS Safari / Android (~16.7 MP)
+    const safeScale = (canvasWidth * finalHeight * 4) > 12000000 ? 1.5 : 2;
 
     const blob = await html2pdf()
       .set({
-        margin: isLandscape ? [6, 8, 6, 8] : [10, 10, 12, 10],
+        margin: isLandscape ? [6, 8, 6, 8] : [8, 8, 10, 8],
         filename: 'documento.pdf',
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
@@ -237,10 +249,31 @@ async function generatePdfBlobFromHtml(htmlContent) {
           scrollX: 0,
           scrollY: 0,
           width: canvasWidth,
-          height: fullHeight,
-          windowWidth: Math.max(canvasWidth, 1200),
-          windowHeight: Math.max(fullHeight, 900),
+          height: finalHeight,
+          windowWidth: canvasWidth,
+          windowHeight: finalHeight,
           onclone(clonedDoc) {
+            clonedDoc.documentElement.style.width = `${canvasWidth}px`;
+            clonedDoc.documentElement.style.maxWidth = 'none';
+            clonedDoc.documentElement.style.overflow = 'visible';
+            clonedDoc.body.style.width = `${canvasWidth}px`;
+            clonedDoc.body.style.maxWidth = 'none';
+            clonedDoc.body.style.overflow = 'visible';
+            const clonedHost = clonedDoc.querySelector('.pdf-export-host');
+            if (clonedHost) {
+              clonedHost.style.width = `${canvasWidth}px`;
+              clonedHost.style.maxWidth = 'none';
+              clonedHost.style.left = '0';
+              clonedHost.style.top = '0';
+              clonedHost.style.overflow = 'visible';
+            }
+            const clonedTarget = clonedDoc.querySelector('.pdf-export-host .doc-sheet, .pdf-export-host .nom256-sheet');
+            if (clonedTarget) {
+              clonedTarget.style.width = `${isLandscape ? baseWidth : canvasWidth}px`;
+              clonedTarget.style.maxWidth = 'none';
+              clonedTarget.style.boxSizing = 'border-box';
+              clonedTarget.style.overflow = 'visible';
+            }
             const st = clonedDoc.createElement('style');
             st.textContent = `
               html, body {
@@ -251,6 +284,7 @@ async function generatePdfBlobFromHtml(htmlContent) {
               }
               .pdf-export-host,
               .pdf-export-host * {
+                box-sizing: border-box !important;
                 -webkit-text-size-adjust: none !important;
                 text-size-adjust: none !important;
                 font-family: Arial, Helvetica, sans-serif !important;
@@ -263,6 +297,19 @@ async function generatePdfBlobFromHtml(htmlContent) {
               .pdf-export-host .mono {
                 font-family: "Courier New", Courier, monospace !important;
               }
+              .pdf-export-host .nom256-table,
+              .pdf-export-host .table {
+                table-layout: fixed !important;
+                width: 100% !important;
+              }
+              .pdf-export-host .nom256-table th,
+              .pdf-export-host .nom256-table td,
+              .pdf-export-host .table th,
+              .pdf-export-host .table td {
+                word-break: break-word !important;
+                overflow-wrap: anywhere !important;
+                white-space: normal !important;
+              }
             `;
             clonedDoc.head.appendChild(st);
           }
@@ -270,7 +317,7 @@ async function generatePdfBlobFromHtml(htmlContent) {
         jsPDF: { unit: 'mm', format: 'letter', orientation: isLandscape ? 'landscape' : 'portrait' },
         pagebreak: isLandscape
           ? { mode: [] }
-          : { mode: ['css', 'legacy'], avoid: ['tr', '.doc-sigs', '.qr-label-card', '.doc-totals-row'] }
+          : { mode: ['css', 'legacy'], avoid: ['tr', '.doc-sigs', '.nom256-bar', '.qr-label-card', '.doc-totals-row'] }
       })
       .from(captureEl)
       .outputPdf('blob');
