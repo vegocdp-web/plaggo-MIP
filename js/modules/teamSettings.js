@@ -14,6 +14,7 @@ import {
 import { buildWhatsAppUrl, compressLogoFile, escapeHtml, sanitizeImageSrc } from '../utils.js';
 
 let activeTab = 'technicians';
+let showInlineTechForm = false;
 
 function openUpgradeSeatModal(quota, _onUpgraded, limitKind = 'tech') {
   const tier = store.getPlanTierInfo();
@@ -918,17 +919,18 @@ export function renderTeamSettings(container, { navigate }) {
     ${activeTab === 'company' ? `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Espacio de Empresa (Multi-tenant)</h3>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="text-xs text-muted">Cambiar empresa demo:</span>
-            <select class="region-select-pill" id="company-tenant-switch">
-              ${state.tenants.map((t) => `<option value="${t.id}" ${t.id === tenant.id ? 'selected' : ''}>${escapeHtml(t.company.name)}</option>`).join('')}
-            </select>
+          <div>
+            <h3 class="card-title">1. Datos Generales de la Empresa</h3>
+            <p class="text-xs text-muted">Todos los campos con <strong>*</strong> son obligatorios para guardar. Solo <strong>Logotipo</strong> y <strong>Sitio Web</strong> son opcionales.</p>
           </div>
-        </div>
-
-        <div class="alert alert-info" style="margin-bottom:14px;">
-          <span class="text-xs">Todos los campos marcados con <strong>*</strong> (incluyendo nombre, cédula y firma del Responsable Sanitario) son obligatorios para guardar. Solo <strong>Logotipo</strong> y <strong>Sitio Web</strong> son opcionales.</span>
+          ${state.tenants.length > 1 ? `
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="text-xs text-muted">Cambiar empresa demo:</span>
+              <select class="region-select-pill" id="company-tenant-switch">
+                ${state.tenants.map((t) => `<option value="${t.id}" ${t.id === tenant.id ? 'selected' : ''}>${escapeHtml(t.company.name)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
         </div>
 
         <form id="company-form">
@@ -977,88 +979,166 @@ export function renderTeamSettings(container, { navigate }) {
               <label class="form-label">Sitio Web (opcional)</label>
               <input class="input" name="website" value="${escapeHtml(tenant.company.website || '')}" placeholder="www.tuempresa.com">
             </div>
-            <div class="form-group">
-              <label class="form-label">Nombre del Responsable Técnico / Sanitario *</label>
-              <input class="input" name="sanitaryOfficer" required value="${escapeHtml(tenant.company.sanitaryOfficer)}">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Cédula / Matrícula Profesional *</label>
-              <input class="input mono" name="sanitaryOfficerId" required value="${escapeHtml(tenant.company.sanitaryOfficerId)}">
-            </div>
             <div class="form-group full">
               <label class="form-label">Domicilio de la Empresa *</label>
               <input class="input" name="address" required value="${escapeHtml(tenant.company.address)}">
-            </div>
-            <div class="form-group full">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-                <label class="form-label" style="margin:0;">Firma Digital del Responsable Sanitario * (dibuja o sube imagen PNG/JPG)</label>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <label class="btn btn-sm" style="cursor:pointer;">
-                    ${icon('image', 13)} Subir Imagen de Firma
-                    <input type="file" id="officer-sig-file-input" accept="image/*" style="display:none;">
-                  </label>
-                  <button type="button" class="btn btn-sm" id="clear-officer-sig">Limpiar</button>
-                </div>
-              </div>
-              <div class="sig-box" id="officer-sig-box">
-                <canvas id="officer-sig-canvas" class="sig-canvas"></canvas>
-              </div>
             </div>
           </div>
           <button type="submit" class="btn btn-primary">${icon('check', 15)} Guardar Datos de Empresa</button>
         </form>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">Técnicos Aplicadores Activos (Nombre y Firma)</h3>
-            <p class="text-xs text-muted">Cada técnico se registra una vez con su nombre y firma para múltiples servicios, reportes y certificados. Al darlo de baja, se elimina automáticamente de esta lista.</p>
+      ${(() => {
+        const officerComplete = Boolean(
+          String(tenant.company.sanitaryOfficer || '').trim() &&
+          String(tenant.company.sanitaryOfficerId || '').trim() &&
+          String(tenant.company.sanitaryOfficerSignature || '').trim()
+        );
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">2. Responsable Técnico / Sanitario</h3>
+                <p class="text-xs text-muted">Estos 3 datos son obligatorios y se estampan automáticamente en tus Órdenes de Trabajo y Certificados NOM-256 / LATAM.</p>
+              </div>
+              <span class="badge ${officerComplete ? 'badge-ok' : 'badge-warn'}">${officerComplete ? 'Completo' : 'Pendiente'}</span>
+            </div>
+
+            <form id="sanitary-officer-form">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">Nombre Completo del Responsable Sanitario *</label>
+                  <input class="input" name="sanitaryOfficer" required value="${escapeHtml(tenant.company.sanitaryOfficer || '')}" placeholder="Ej. Ing. Javier Vega Mora">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Cédula / Matrícula Profesional *</label>
+                  <input class="input mono" name="sanitaryOfficerId" required value="${escapeHtml(tenant.company.sanitaryOfficerId || '')}" placeholder="Ej. 12345678">
+                </div>
+                <div class="form-group full">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                    <label class="form-label" style="margin:0;">Firma Digital del Responsable Sanitario * (dibuja o sube imagen PNG/JPG)</label>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <label class="btn btn-sm" style="cursor:pointer;">
+                        ${icon('image', 13)} Subir Imagen de Firma
+                        <input type="file" id="officer-sig-file-input" accept="image/*" style="display:none;">
+                      </label>
+                      <button type="button" class="btn btn-sm" id="clear-officer-sig">Limpiar</button>
+                    </div>
+                  </div>
+                  <div class="sig-box" id="officer-sig-box">
+                    <canvas id="officer-sig-canvas" class="sig-canvas"></canvas>
+                  </div>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">${icon('check', 15)} Guardar Responsable Sanitario</button>
+            </form>
           </div>
-          ${canManageTechs ? `<button type="button" class="btn btn-sm btn-primary" id="company-add-tech-btn">${icon('user-plus', 14)} Agregar Técnico</button>` : ''}
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr><th>Técnico</th><th>Zona</th><th>Estatus Firma</th><th>Firma Registrada</th><th>Acciones</th></tr>
-            </thead>
-            <tbody>
-              ${(() => {
-                const activeTechs = tenant.technicians.filter((t) => t.status === 'Activo');
-                if (activeTechs.length === 0) {
-                  return '<tr><td colspan="5" class="text-muted text-sm" style="text-align:center;padding:18px;">No hay técnicos activos. Pulsa <strong>+ Agregar Técnico</strong> para registrar su nombre y firma.</td></tr>';
-                }
-                return activeTechs.map((t) => `
-                  <tr>
-                    <td class="fw-600">${escapeHtml(t.name)}</td>
-                    <td class="text-xs text-secondary">${escapeHtml(t.zone)}</td>
-                    <td>
-                      <span class="badge ${sanitizeImageSrc(t.signatureDataUrl) ? 'badge-ok' : 'badge-warn'}">${sanitizeImageSrc(t.signatureDataUrl) ? 'Firma lista' : 'Falta firma'}</span>
-                    </td>
-                    <td>
-                      ${sanitizeImageSrc(t.signatureDataUrl)
-                        ? `<img src="${sanitizeImageSrc(t.signatureDataUrl)}" alt="Firma ${escapeHtml(t.name)}" style="max-height:36px;max-width:120px;object-fit:contain;display:block;background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:3px 6px;">`
-                        : '<span class="text-xs text-muted">Sin firma cargada</span>'}
-                    </td>
-                    <td>
-                      <div class="table-actions">
-                        <label class="btn btn-sm btn-primary" style="cursor:pointer;">
-                          ${icon('image', 13)} Subir Imagen
-                          <input type="file" data-upload-tech-sig="${t.id}" accept="image/*" style="display:none;">
-                        </label>
-                        <button type="button" class="btn btn-sm" data-tech-sig="${t.id}">${icon('edit', 13)} Dibujar</button>
-                        <button type="button" class="btn btn-sm" data-tech-edit="${t.id}" title="Editar nombre, teléfono o PIN">Editar</button>
-                        ${t.signatureDataUrl ? `<button type="button" class="btn btn-sm btn-danger" data-clear-tech-sig="${t.id}" title="Quitar firma">${icon('trash', 13)}</button>` : ''}
-                        <button type="button" class="btn btn-sm" data-toggle-tech="${t.id}" title="Dar de baja y quitar de la lista activa">Dar de baja</button>
+        `;
+      })()}
+
+      ${(() => {
+        const activeTechs = tenant.technicians.filter((t) => t.status === 'Activo');
+        const showForm = canManageTechs && (showInlineTechForm || activeTechs.length === 0);
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">3. Técnicos Aplicadores (Nombre y Firma)</h3>
+                <p class="text-xs text-muted">Ve agregando tus técnicos conforme los necesites. Quedan guardados aquí para que al asignar una Orden o Certificado solo des clic en su nombre. Al darlos de baja se retiran de la lista.</p>
+              </div>
+              ${canManageTechs ? `
+                <button type="button" class="btn btn-sm btn-primary" id="toggle-inline-tech-form-btn">
+                  ${icon('user-plus', 14)} ${showForm && activeTechs.length > 0 ? 'Ocultar Formulario' : 'Agregar Técnico'}
+                </button>
+              ` : ''}
+            </div>
+
+            ${showForm ? `
+              <div id="inline-tech-form-wrap" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;margin-bottom:16px;">
+                <div class="fw-700 text-sm" style="margin-bottom:10px;">Registrar Nuevo Técnico (${quota.activeCount} de ${quota.totalSeats} activos)</div>
+                <form id="inline-tech-form">
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label class="form-label">Nombre Completo del Técnico *</label>
+                      <input class="input" name="name" required placeholder="Ej. Téc. Marcos Silva">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Teléfono / WhatsApp (acceso en celular) *</label>
+                      <input class="input" name="phone" required placeholder="Ej. 55 1234 5678">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">PIN de acceso (mín. 4 caracteres) *</label>
+                      <input class="input mono" name="pin" required minlength="4" maxlength="20" placeholder="Ej. 4821">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Zona / Ruta</label>
+                      <input class="input" name="zone" value="General" placeholder="Ej. Zona Norte">
+                    </div>
+                    <div class="form-group full">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                        <label class="form-label" style="margin:0;">Firma Digital del Técnico * (dibuja o sube imagen PNG/JPG)</label>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          <label class="btn btn-sm" style="cursor:pointer;">
+                            ${icon('image', 13)} Subir Imagen
+                            <input type="file" id="inline-tech-sig-input" accept="image/*" style="display:none;">
+                          </label>
+                          <button type="button" class="btn btn-sm" id="inline-tech-sig-clear">Limpiar</button>
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                `).join('');
-              })()}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                      <div class="sig-box" id="inline-tech-sig-box">
+                        <canvas id="inline-tech-sig-canvas" class="sig-canvas"></canvas>
+                      </div>
+                      <span class="text-xs text-muted" id="inline-tech-sig-status" style="display:block;margin-top:4px;">Su firma se reutilizará en todos sus reportes y certificados.</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary" id="inline-tech-save-btn">${icon('check', 14)} Guardar Técnico en la Lista</button>
+                    ${activeTechs.length > 0 ? `<button type="button" class="btn" id="cancel-inline-tech-btn">Cancelar</button>` : ''}
+                  </div>
+                </form>
+              </div>
+            ` : ''}
+
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr><th>Técnico</th><th>Zona</th><th>Estatus Firma</th><th>Firma Registrada</th><th>Acciones</th></tr>
+                </thead>
+                <tbody>
+                  ${activeTechs.length === 0
+                    ? '<tr><td colspan="5" class="text-muted text-sm" style="text-align:center;padding:18px;">Aún no hay técnicos activos registrados.</td></tr>'
+                    : activeTechs.map((t) => `
+                      <tr>
+                        <td class="fw-600">${escapeHtml(t.name)}</td>
+                        <td class="text-xs text-secondary">${escapeHtml(t.zone)}</td>
+                        <td>
+                          <span class="badge ${sanitizeImageSrc(t.signatureDataUrl) ? 'badge-ok' : 'badge-warn'}">${sanitizeImageSrc(t.signatureDataUrl) ? 'Firma lista' : 'Falta firma'}</span>
+                        </td>
+                        <td>
+                          ${sanitizeImageSrc(t.signatureDataUrl)
+                            ? `<img src="${sanitizeImageSrc(t.signatureDataUrl)}" alt="Firma ${escapeHtml(t.name)}" style="max-height:36px;max-width:120px;object-fit:contain;display:block;background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:3px 6px;">`
+                            : '<span class="text-xs text-muted">Sin firma cargada</span>'}
+                        </td>
+                        <td>
+                          <div class="table-actions">
+                            <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                              ${icon('image', 13)} Subir Imagen
+                              <input type="file" data-upload-tech-sig="${t.id}" accept="image/*" style="display:none;">
+                            </label>
+                            <button type="button" class="btn btn-sm" data-tech-sig="${t.id}">${icon('edit', 13)} Dibujar</button>
+                            <button type="button" class="btn btn-sm" data-tech-edit="${t.id}" title="Editar nombre, teléfono o PIN">Editar</button>
+                            ${t.signatureDataUrl ? `<button type="button" class="btn btn-sm btn-danger" data-clear-tech-sig="${t.id}" title="Quitar firma">${icon('trash', 13)}</button>` : ''}
+                            <button type="button" class="btn btn-sm" data-toggle-tech="${t.id}" title="Dar de baja y quitar de la lista activa">Dar de baja</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      })()}
     ` : ''}
   `;
 
@@ -1357,8 +1437,8 @@ export function renderTeamSettings(container, { navigate }) {
     const form = container.querySelector('#company-form');
     if (!form) return {};
     const fd = new FormData(form);
-    const patch = { sanitaryOfficerSignature: officerSigData };
-    const fields = ['name', 'taxId', 'sanitaryLicense', 'phone', 'email', 'website', 'sanitaryOfficer', 'sanitaryOfficerId', 'address'];
+    const patch = {};
+    const fields = ['name', 'taxId', 'sanitaryLicense', 'phone', 'email', 'website', 'address'];
     for (const key of fields) {
       const val = fd.get(key);
       if (val !== null) patch[key] = String(val).trim();
@@ -1396,8 +1476,6 @@ export function renderTeamSettings(container, { navigate }) {
       ['sanitaryLicense', region.licenseLabel],
       ['phone', 'Teléfono de Contacto'],
       ['email', 'Correo Electrónico de la Empresa'],
-      ['sanitaryOfficer', 'Nombre del Responsable Técnico / Sanitario'],
-      ['sanitaryOfficerId', 'Cédula / Matrícula Profesional'],
       ['address', 'Domicilio de la Empresa']
     ];
     for (const [key, label] of requiredFields) {
@@ -1407,6 +1485,28 @@ export function renderTeamSettings(container, { navigate }) {
         return;
       }
     }
+    store.updateCompanyConfig(patch);
+    showToast(`Datos de empresa actualizados: ${patch.name}`, 'ok');
+    renderTeamSettings(container, { navigate });
+  });
+
+  container.querySelector('#sanitary-officer-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target;
+    if (!form.reportValidity()) return;
+    const fd = new FormData(form);
+    const sanitaryOfficer = String(fd.get('sanitaryOfficer') || '').trim();
+    const sanitaryOfficerId = String(fd.get('sanitaryOfficerId') || '').trim();
+    if (!sanitaryOfficer) {
+      showToast('Falta llenar: Nombre del Responsable Sanitario.', 'warn', 4500);
+      form.querySelector('[name="sanitaryOfficer"]')?.focus();
+      return;
+    }
+    if (!sanitaryOfficerId) {
+      showToast('Falta llenar: Cédula / Matrícula Profesional.', 'warn', 4500);
+      form.querySelector('[name="sanitaryOfficerId"]')?.focus();
+      return;
+    }
     if (!officerSigData) {
       if (officerSigBox) {
         officerSigBox.style.borderColor = 'var(--danger)';
@@ -1415,8 +1515,130 @@ export function renderTeamSettings(container, { navigate }) {
       showToast('Falta la Firma Digital del Responsable Sanitario (dibújala o sube una imagen PNG/JPG).', 'warn', 5000);
       return;
     }
-    store.updateCompanyConfig(patch);
-    showToast(`Datos actualizados: ${patch.name}`, 'ok');
-    navigate('teamSettings');
+    store.updateCompanyConfig({
+      sanitaryOfficer,
+      sanitaryOfficerId,
+      sanitaryOfficerSignature: officerSigData
+    });
+    showToast('Responsable Sanitario guardado correctamente.', 'ok');
+    renderTeamSettings(container, { navigate });
+  });
+
+  container.querySelector('#toggle-inline-tech-form-btn')?.addEventListener('click', () => {
+    showInlineTechForm = !showInlineTechForm;
+    renderTeamSettings(container, { navigate });
+  });
+
+  container.querySelector('#cancel-inline-tech-btn')?.addEventListener('click', () => {
+    showInlineTechForm = false;
+    renderTeamSettings(container, { navigate });
+  });
+
+  let inlineTechSig = '';
+  const inlineTechCanvas = container.querySelector('#inline-tech-sig-canvas');
+  const inlineTechSigBox = container.querySelector('#inline-tech-sig-box');
+  const inlineTechSigStatus = container.querySelector('#inline-tech-sig-status');
+  if (inlineTechCanvas) {
+    const inlineTechPad = createSignaturePad(inlineTechCanvas, {
+      initialDataUrl: '',
+      onChange: (url) => {
+        inlineTechSig = url;
+        if (url && inlineTechSigBox) inlineTechSigBox.style.borderColor = '';
+      }
+    });
+    container.querySelector('#inline-tech-sig-clear')?.addEventListener('click', () => {
+      inlineTechSig = '';
+      inlineTechPad?.clear();
+      if (inlineTechSigStatus) inlineTechSigStatus.textContent = 'Firma limpia. Dibuja o sube una imagen PNG/JPG antes de guardar.';
+    });
+    container.querySelector('#inline-tech-sig-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        inlineTechSig = await compressLogoFile(file, 420, 160);
+        inlineTechPad?.setImage(inlineTechSig);
+        if (inlineTechSigBox) inlineTechSigBox.style.borderColor = '';
+        if (inlineTechSigStatus) inlineTechSigStatus.textContent = `Firma cargada (${file.name}).`;
+      } catch (err) {
+        showToast(err.message || 'No se pudo cargar la firma.', 'danger');
+      }
+    });
+  }
+
+  container.querySelector('#inline-tech-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    if (!form.reportValidity()) return;
+    if (!inlineTechSig) {
+      if (inlineTechSigBox) {
+        inlineTechSigBox.style.borderColor = 'var(--danger)';
+        inlineTechSigBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      showToast('Dibuja o sube la firma digital del técnico para agregarlo.', 'warn', 4500);
+      return;
+    }
+    const currentQuota = store.getTechQuota();
+    if (currentQuota.atLimit) {
+      openUpgradeSeatModal(currentQuota, () => renderTeamSettings(container, { navigate }));
+      return;
+    }
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const phone = String(fd.get('phone') || '').trim();
+    const pin = String(fd.get('pin') || '').trim();
+    const zone = String(fd.get('zone') || '').trim() || 'General';
+    const newId = `tech-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const isCloudAdmin = Boolean(store.getState().session?.isCloud && !store.getState().session?.isCloudTech);
+    const saveBtn = container.querySelector('#inline-tech-save-btn');
+
+    if (isCloudAdmin) {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando en la nube...';
+      }
+      const up = await upsertCloudTechnician({
+        id: newId,
+        name,
+        phone,
+        email: '',
+        pin,
+        zone,
+        status: 'Activo',
+        signatureDataUrl: inlineTechSig
+      });
+      if (!up.ok) {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.innerHTML = `${icon('check', 14)} Guardar Técnico en la Lista`;
+        }
+        if (/SEAT_LIMIT_REACHED/i.test(up.error || '')) {
+          openUpgradeSeatModal(currentQuota, () => renderTeamSettings(container, { navigate }));
+          return;
+        }
+        showToast(up.error || 'No se pudo guardar el técnico en la nube.', 'danger');
+        return;
+      }
+      tenant.technicians.push(up.technician || {
+        id: newId, name, phone, email: '', zone, status: 'Activo', signatureDataUrl: inlineTechSig, hasPin: true
+      });
+      store.persist();
+    } else {
+      const res = store.saveTechnician({
+        name,
+        phone,
+        email: '',
+        pin: pin || '1234',
+        zone,
+        status: 'Activo',
+        signatureDataUrl: inlineTechSig
+      });
+      if (!res.ok && res.reason === 'SEAT_LIMIT_REACHED') {
+        openUpgradeSeatModal(res.quota, () => renderTeamSettings(container, { navigate }));
+        return;
+      }
+    }
+    showInlineTechForm = false;
+    showToast(`Técnico "${name}" agregado con su firma y listo para asignarse con un clic.`, 'ok', 4500);
+    renderTeamSettings(container, { navigate });
   });
 }

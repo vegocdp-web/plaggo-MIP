@@ -247,11 +247,25 @@ function openCertificateModal({ existingCert = null, onSaved } = {}) {
               ${(initialClient?.branches || []).map((b) => `<option value="${b.id}" ${b.id === existingCert?.branchId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label">Técnico Aplicador *</label>
-            <select class="select" name="technicianId" id="nc-tech-sel" required>
-              ${activeTechs.map((t) => `<option value="${t.id}" ${t.id === initialTech?.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
-            </select>
+          <div class="form-group full">
+            <label class="form-label">Técnico Aplicador * <span class="text-xs text-muted">(clic en el nombre del técnico)</span></label>
+            ${(() => {
+              const selectedCertTechId = initialTech?.id || '';
+              return `
+                <select class="select" name="technicianId" id="nc-tech-sel" required style="display:none;">
+                  ${activeTechs.map((t) => `<option value="${t.id}" ${t.id === selectedCertTechId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
+                </select>
+                <div id="nc-tech-chips" style="display:flex;flex-wrap:wrap;gap:8px;">
+                  ${activeTechs.length === 0
+                    ? '<span class="text-xs text-warn">No hay técnicos activos. Registra uno en Empresa y Técnicos.</span>'
+                    : activeTechs.map((t) => `
+                      <button type="button" class="btn btn-sm ${t.id === selectedCertTechId ? 'btn-primary' : ''}" data-pick-nc-tech="${t.id}" style="gap:6px;">
+                        ${t.id === selectedCertTechId ? icon('check', 13) : icon('users', 13)} ${escapeHtml(t.name)}${t.signatureDataUrl ? '' : ' (sin firma)'}
+                      </button>
+                    `).join('')}
+                </div>
+              `;
+            })()}
           </div>
           <div class="form-group">
             <label class="form-label">Fecha de Expedición *</label>
@@ -363,6 +377,24 @@ function openCertificateModal({ existingCert = null, onSaved } = {}) {
         clientSigData = '';
       });
 
+      const ncTechSel = modalEl.querySelector('#nc-tech-sel');
+      const syncNcTechChips = (selectedId) => {
+        modalEl.querySelectorAll('[data-pick-nc-tech]').forEach((b) => {
+          const isSel = b.dataset.pickNcTech === selectedId;
+          b.classList.toggle('btn-primary', isSel);
+          const tObj = store.getActiveTenant().technicians.find((t) => t.id === b.dataset.pickNcTech);
+          if (tObj) {
+            b.innerHTML = `${isSel ? icon('check', 13) : icon('users', 13)} ${escapeHtml(tObj.name)}${tObj.signatureDataUrl ? '' : ' (sin firma)'}`;
+          }
+        });
+      };
+      modalEl.querySelectorAll('[data-pick-nc-tech]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (ncTechSel) ncTechSel.value = b.dataset.pickNcTech;
+          syncNcTechChips(b.dataset.pickNcTech);
+        });
+      });
+
       cliSel?.addEventListener('change', (e) => {
         const cli = store.getActiveTenant().clients.find((c) => c.id === e.target.value);
         brSel.innerHTML = (cli?.branches || []).map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
@@ -394,7 +426,10 @@ function openCertificateModal({ existingCert = null, onSaved } = {}) {
         const cli = store.getActiveTenant().clients.find((c) => c.id === rep.clientId);
         brSel.innerHTML = (cli?.branches || []).map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
         if (rep.branchId) brSel.value = rep.branchId;
-        if (rep.technicianId) modalEl.querySelector('#nc-tech-sel').value = rep.technicianId;
+        if (rep.technicianId && ncTechSel) {
+          ncTechSel.value = rep.technicianId;
+          syncNcTechChips(rep.technicianId);
+        }
         if (rep.areasTreated) modalEl.querySelector('#nc-areas').value = rep.areasTreated;
         if (rep.recommendations) modalEl.querySelector('#nc-recs').value = rep.recommendations;
         if (rep.otherPests) modalEl.querySelector('#nc-other-pests').value = rep.otherPests;

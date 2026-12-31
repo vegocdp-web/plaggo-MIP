@@ -376,11 +376,25 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
               <label class="form-label">Fecha y Hora Programada *</label>
               <input type="datetime-local" class="input" name="scheduledAt" id="wo-date-inp" required value="${escapeHtml(existingWo?.scheduledAt || `${todayISO()}T09:00`)}">
             </div>
-            <div class="form-group">
-              <label class="form-label">Técnico Activo *</label>
-              <select class="select" name="technicianId" id="wo-tech-sel" required>
-                ${activeTechs.map((t) => `<option value="${t.id}" ${t.id === existingWo?.technicianId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
-              </select>
+            <div class="form-group full">
+              <label class="form-label">Técnico Asignado * <span class="text-xs text-muted">(clic en el nombre del técnico)</span></label>
+              ${(() => {
+                const selectedWoTechId = existingWo?.technicianId || activeTechs[0]?.id || '';
+                return `
+                  <select class="select" name="technicianId" id="wo-tech-sel" required style="display:none;">
+                    ${activeTechs.map((t) => `<option value="${t.id}" ${t.id === selectedWoTechId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
+                  </select>
+                  <div id="wo-tech-chips" style="display:flex;flex-wrap:wrap;gap:8px;">
+                    ${activeTechs.length === 0
+                      ? '<span class="text-xs text-warn">No hay técnicos activos. Registra uno en Empresa y Técnicos.</span>'
+                      : activeTechs.map((t) => `
+                        <button type="button" class="btn btn-sm ${t.id === selectedWoTechId ? 'btn-primary' : ''}" data-pick-wo-tech="${t.id}" style="gap:6px;">
+                          ${t.id === selectedWoTechId ? icon('check', 13) : icon('users', 13)} ${escapeHtml(t.name)}${t.signatureDataUrl ? '' : ' (sin firma)'}
+                        </button>
+                      `).join('')}
+                  </div>
+                `;
+              })()}
             </div>
             <div class="form-group">
               <label class="form-label">Cotización Vinculada (opcional)</label>
@@ -703,6 +717,23 @@ function openWorkOrderModal({ existingWo = null, prefillClientId = null, onSaved
       quoteSel?.addEventListener('change', (e) => {
         const q = store.getActiveTenant().quotes.find((item) => item.id === e.target.value);
         if (q && amountInp) amountInp.value = Number(q.total || 0);
+      });
+      const syncWoTechChips = (selectedId) => {
+        modalEl.querySelectorAll('[data-pick-wo-tech]').forEach((b) => {
+          const isSel = b.dataset.pickWoTech === selectedId;
+          b.classList.toggle('btn-primary', isSel);
+          const tObj = store.getActiveTenant().technicians.find((t) => t.id === b.dataset.pickWoTech);
+          if (tObj) {
+            b.innerHTML = `${isSel ? icon('check', 13) : icon('users', 13)} ${escapeHtml(tObj.name)}${tObj.signatureDataUrl ? '' : ' (sin firma)'}`;
+          }
+        });
+      };
+      modalEl.querySelectorAll('[data-pick-wo-tech]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (techSel) techSel.value = b.dataset.pickWoTech;
+          syncWoTechChips(b.dataset.pickWoTech);
+          checkOverlap();
+        });
       });
       techSel?.addEventListener('change', checkOverlap);
       dateInp?.addEventListener('change', checkOverlap);
