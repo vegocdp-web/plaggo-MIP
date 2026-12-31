@@ -969,15 +969,15 @@ function drawSuperAdmin(container) {
         <div class="kpi-value" style="color:var(--primary);">${trialActiveCount}</div>
         <div class="kpi-sub">Prueba base: ${Number(settings.default_trial_days || 15)} días</div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card" data-sa-set-filter="expiring" style="cursor:pointer;" title="Ver empresas por vencer">
         <div class="kpi-label">Por Vencer (≤ 5d)</div>
         <div class="kpi-value text-warn">${expiringCount}</div>
         <div class="kpi-sub">Enviar recordatorio</div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card" data-sa-set-filter="expired" style="cursor:pointer;" title="Ver empresas con prueba o mensualidad vencida">
         <div class="kpi-label">Vencidas / Suspendidas</div>
         <div class="kpi-value text-danger">${blockedCount}</div>
-        <div class="kpi-sub">Acceso bloqueado</div>
+        <div class="kpi-sub">Clic para contactar</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">MRR / Cobrado (30d)</div>
@@ -1017,7 +1017,7 @@ function drawSuperAdmin(container) {
               <option value="active" ${tenantFilter === 'active' ? 'selected' : ''}>Activas (${activeCount})</option>
               <option value="trial" ${tenantFilter === 'trial' ? 'selected' : ''}>En Prueba (${trialActiveCount})</option>
               <option value="expiring" ${tenantFilter === 'expiring' ? 'selected' : ''}>Por Vencer (${expiringCount})</option>
-              <option value="expired" ${tenantFilter === 'expired' ? 'selected' : ''}>Vencidas</option>
+              <option value="expired" ${tenantFilter === 'expired' ? 'selected' : ''}>Vencidas (${enriched.filter((t) => t._status.key === 'expired').length})</option>
               <option value="paused_trial" ${tenantFilter === 'paused_trial' ? 'selected' : ''}>Pruebas Pausadas (${pausedTrialCount})</option>
               <option value="suspended" ${tenantFilter === 'suspended' ? 'selected' : ''}>Suspendidas</option>
               <option value="lifetime" ${tenantFilter === 'lifetime' ? 'selected' : ''}>Vitalicias</option>
@@ -1063,8 +1063,8 @@ function drawSuperAdmin(container) {
                     </td>
                     <td>
                       <div class="fw-600 text-sm">${escapeHtml(contact.name)}</div>
-                      <div class="text-xs text-muted">${escapeHtml(contact.email || 'Sin correo')}</div>
-                      ${contact.phone ? `<div class="text-xs text-muted">${escapeHtml(contact.phone)}</div>` : ''}
+                      <div class="text-xs text-muted">${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" style="color:inherit;text-decoration:underline;">${escapeHtml(contact.email)}</a>` : 'Sin correo'}</div>
+                      ${contact.phone ? `<div class="text-xs text-muted"><a href="tel:${escapeHtml(contact.phone.replace(/[^+\d]/g, ''))}" style="color:inherit;text-decoration:underline;">📱 ${escapeHtml(contact.phone)}</a></div>` : '<div class="text-xs text-warn">Sin celular</div>'}
                     </td>
                     <td>
                       <div><span class="badge ${st.badge}">${escapeHtml(st.label)}</span></div>
@@ -1094,7 +1094,7 @@ function drawSuperAdmin(container) {
                         <button type="button" class="btn btn-ok btn-sm" data-sa-pay="${escapeHtml(t.id)}" title="Registrar pago y sumar +30 días">${icon('credit-card', 13)} Cobrar/+30d</button>
                         <button type="button" class="btn btn-sm" data-sa-edit="${escapeHtml(t.id)}" title="Editar plan, fecha, precio y cupo">${icon('edit', 13)} Editar</button>
                         <button type="button" class="btn btn-sm" data-sa-inspect="${escapeHtml(t.id)}" title="Ver uso, usuarios y pagos">${icon('eye', 13)}</button>
-                        ${contact.phone ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener" title="Escribir por WhatsApp">${icon('message-circle', 13)}</a>` : ''}
+                        ${contact.phone ? `<a class="btn btn-whatsapp btn-sm" href="${waUrl}" target="_blank" rel="noopener" title="Escribir por WhatsApp">${icon('message-circle', 13)}${st.key === 'expired' || st.key === 'expiring' ? ' Contactar' : ''}</a>` : ''}
                         ${contact.email ? `<button type="button" class="btn btn-sm" data-sa-email="${escapeHtml(t.id)}" title="Enviar correo desde plaggo.app">${icon('mail', 13)}</button>` : ''}
                         ${!isOwn ? (
                           st.key === 'paused_trial'
@@ -1432,6 +1432,14 @@ function drawSuperAdmin(container) {
   container.querySelectorAll('[data-sa-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeTab = btn.dataset.saTab;
+      drawSuperAdmin(container);
+    });
+  });
+
+  container.querySelectorAll('[data-sa-set-filter]').forEach((card) => {
+    card.addEventListener('click', () => {
+      activeTab = 'tenants';
+      tenantFilter = card.dataset.saSetFilter || 'all';
       drawSuperAdmin(container);
     });
   });

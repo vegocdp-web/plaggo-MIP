@@ -82,7 +82,8 @@ export async function signUpCloud({ email, password, fullName, companyName, regi
       data: {
         full_name: fullName,
         company_name: companyName,
-        region_code: regionCode
+        region_code: regionCode,
+        phone: String(phone || '').trim()
       }
     }
   });
@@ -236,7 +237,7 @@ export async function getCloudSessionContext() {
       p_company_name: meta.company_name || 'Mi Empresa MIP',
       p_region_code: meta.region_code || 'MX',
       p_full_name: meta.full_name || session.user.email || 'Administrador',
-      p_phone: ''
+      p_phone: String(meta.phone || '').trim()
     });
     if (boot.error) return { session, profile: null, tenantRow: null, platformSettings, error: boot.error.message };
 

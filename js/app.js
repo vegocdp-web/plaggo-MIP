@@ -617,19 +617,25 @@ function renderLogin(root) {
             </div>
             <div class="login-two-col">
               <div class="login-field">
-                <label class="login-label" for="sc-name">Tu nombre</label>
+                <label class="login-label" for="sc-name">Tu nombre *</label>
                 <input id="sc-name" class="login-input" name="fullName" required placeholder="Juan Pérez">
               </div>
               <div class="login-field">
-                <label class="login-label" for="sc-country">País</label>
+                <label class="login-label" for="sc-country">País *</label>
                 <select id="sc-country" class="login-input" name="regionCode">
                   ${LATAM_COUNTRIES.map((c) => `<option value="${c.code}" ${c.code === 'MX' ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>
             </div>
-            <div class="login-field">
-              <label class="login-label" for="sc-email">Correo</label>
-              <input id="sc-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="tu@empresa.com">
+            <div class="login-two-col">
+              <div class="login-field">
+                <label class="login-label" for="sc-phone">Celular / WhatsApp *</label>
+                <input id="sc-phone" type="tel" class="login-input" name="phone" required autocomplete="tel" minlength="8" maxlength="20" placeholder="55 1234 5678">
+              </div>
+              <div class="login-field">
+                <label class="login-label" for="sc-email">Correo *</label>
+                <input id="sc-email" type="email" class="login-input" name="email" required autocomplete="email" placeholder="tu@empresa.com">
+              </div>
             </div>
             <div class="login-field">
               <label class="login-label" for="sc-pass">Contraseña</label>
@@ -852,12 +858,19 @@ function renderLogin(root) {
     const btn = root.querySelector('#cloud-signup-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Creando empresa...'; }
     const fd = new FormData(e.target);
+    const cleanPhone = String(fd.get('phone') || '').trim();
+    if (cleanPhone.replace(/\D/g, '').length < 8) {
+      loginError = 'Ingresa un número de celular válido (mínimo 8 dígitos).';
+      renderLogin(root);
+      return;
+    }
     const res = await signUpCloud({
       email: fd.get('email'),
       password: fd.get('password'),
       fullName: fd.get('fullName'),
       companyName: fd.get('companyName'),
-      regionCode: fd.get('regionCode')
+      regionCode: fd.get('regionCode'),
+      phone: cleanPhone
     });
     if (res.error) {
       loginError = res.error.message || 'No se pudo crear la cuenta en Supabase.';
