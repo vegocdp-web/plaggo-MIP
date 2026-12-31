@@ -893,6 +893,10 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
             </div>
           `}
       </div>
+
+      <div class="alert alert-info" style="margin-top:4px;font-size:12.5px;line-height:1.45;">
+        <div><strong>Aviso importante para el cliente:</strong> Para garantizar la efectividad del servicio y prevenir futuras infestaciones, es indispensable corregir en tiempo y forma las observaciones indicadas en este reporte (fallas estructurales, de orden y de limpieza). Estas acciones complementan directamente los tratamientos realizados.</div>
+      </div>
     </div>
   `;
 
