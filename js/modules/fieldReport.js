@@ -637,6 +637,10 @@ export function buildFieldReportPrintableHTML(wo, report) {
         ` : ''}
       </div>
 
+      <div style="margin-top:10px;padding:9px 12px;border:1.5px solid #0a14a8;border-left:4px solid #0a14a8;border-radius:6px;background:#eef2ff;color:#0f172a;font-size:10.5px;line-height:1.45;">
+        <strong>Aviso importante para el cliente:</strong> Para garantizar la efectividad del servicio y prevenir futuras infestaciones, es indispensable corregir en tiempo y forma las observaciones indicadas en este reporte (fallas estructurales, de orden y de limpieza). Estas acciones complementan directamente los tratamientos realizados.
+      </div>
+
       <div class="doc-sigs" style="margin-top:14px;${officerSig ? 'grid-template-columns:repeat(3, 1fr);' : ''}">
         ${officerSig ? `
           <div class="doc-sig-box">
