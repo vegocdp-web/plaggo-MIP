@@ -503,14 +503,16 @@ p {
 }
 
 .topbar {
-  height: var(--topbar-h);
+  min-height: var(--topbar-h);
+  height: auto;
   background: var(--surface);
   border-bottom: var(--frame-width) solid var(--frame-color);
-  padding: 0 24px;
+  padding: 8px 18px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 8px 12px;
   position: sticky;
   top: 0;
   z-index: 30;
@@ -519,9 +521,9 @@ p {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
+  gap: 10px;
+  flex: 1 1 180px;
+  min-width: 120px;
 }
 
 .topbar-title {
@@ -603,9 +605,12 @@ p {
 
 .topbar-right {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+  gap: 6px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mobile-menu-btn {
