@@ -9,6 +9,7 @@ import {
   buildGpsMapUrl,
   buildWhatsAppUrl,
   compressImageFile,
+  compressLogoFile,
   EMAIL_PROVIDERS,
   escapeHtml,
   formatDate,
@@ -1391,7 +1392,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm ${qrToolsOpen ? 'btn-primary' : ''}" id="toggle-qr-tools-btn">${icon('qr-code', 14)} ${qrToolsOpen ? 'Ocultar QR / Croquis' : 'QR / Croquis'}</button>
             <label class="btn btn-sm btn-primary" style="cursor:pointer;">
-              ${icon('camera', 14)} Subir Foto Estación / Dispositivo
+              ${icon('camera', 14)} Subir Foto / Galería
               <input type="file" id="fr-dev-photo-input" accept="image/*" multiple style="display:none;">
             </label>
             <button type="button" class="btn btn-sm" id="fr-demo-dev-photo-btn">${icon('plus', 14)} Prueba Dispositivo</button>
@@ -1515,9 +1516,13 @@ export function renderFieldReport(container, { navigate, params = {} }) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <h3 class="card-title" style="margin:0;">5. Imágenes de Fallas en General (${draft.photos.length})</h3>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <label class="btn btn-sm btn-primary" style="cursor:pointer;">
-              ${icon('camera', 14)} Foto de Falla
-              <input type="file" id="fr-photo-input" accept="image/*" capture="environment" multiple style="display:none;">
+            <label class="btn btn-sm btn-primary" style="cursor:pointer;" title="Tomar foto con la cámara del celular">
+              ${icon('camera', 14)} Tomar Foto
+              <input type="file" id="fr-photo-camera-input" accept="image/*" capture="environment" multiple style="display:none;">
+            </label>
+            <label class="btn btn-sm btn-primary" style="cursor:pointer;" title="Elegir fotos guardadas en la galería del celular o computadora">
+              ${icon('image', 14)} Subir de Galería
+              <input type="file" id="fr-photo-input" accept="image/*" multiple style="display:none;">
             </label>
             <button type="button" class="btn btn-sm" id="fr-demo-photo-btn">${icon('plus', 14)} Prueba Falla</button>
           </div>
@@ -1555,12 +1560,12 @@ export function renderFieldReport(container, { navigate, params = {} }) {
             <input type="number" step="0.5" min="0" class="input" id="fr-reentry" value="${draft.reentryHours}">
           </div>
           <div class="form-group">
-            <label class="form-label">Encargado del Cliente *</label>
-            <input class="input" id="fr-signer-name" value="${escapeHtml(draft.clientSignerName)}">
+            <label class="form-label">Encargado del Cliente (opcional)</label>
+            <input class="input" id="fr-signer-name" value="${escapeHtml(draft.clientSignerName)}" placeholder="Dejar vacío si no hay personal en sitio">
           </div>
           <div class="form-group">
-            <label class="form-label">Puesto del Encargado *</label>
-            <input class="input" id="fr-signer-role" value="${escapeHtml(draft.clientSignerRole)}">
+            <label class="form-label">Puesto del Encargado (opcional)</label>
+            <input class="input" id="fr-signer-role" value="${escapeHtml(draft.clientSignerRole)}" placeholder="Ej. Encargado / Gerente">
           </div>
           <div class="form-group full">
             <label class="form-label">Recomendaciones Post-Servicio</label>
@@ -1570,18 +1575,27 @@ export function renderFieldReport(container, { navigate, params = {} }) {
 
         <div class="grid-2" style="margin-top:6px;">
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <label class="form-label" style="margin:0;">Firma del Técnico * ${tech?.signatureDataUrl && draft.techSignature ? '<span class="badge badge-ok">Precargada</span>' : ''}</label>
-              <button type="button" class="btn btn-sm" id="clear-tech-sig">Limpiar</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <label class="form-label" style="margin:0;">Firma del Técnico (opcional) ${draft.techSignature ? '<span class="badge badge-ok">Precargada</span>' : ''}</label>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <label class="btn btn-sm" style="cursor:pointer;" title="Subir firma digitalizada (foto PNG/JPG desde celular o computadora)">
+                  ${icon('image', 13)} Subir Firma
+                  <input type="file" id="fr-tech-sig-upload" accept="image/*" style="display:none;">
+                </label>
+                ${tech?.signatureDataUrl ? `<button type="button" class="btn btn-sm" id="fr-reload-tech-sig" title="Precargar la firma guardada del técnico asignado">Precargar</button>` : ''}
+                <button type="button" class="btn btn-sm" id="clear-tech-sig">Limpiar</button>
+              </div>
             </div>
             <div class="sig-box"><canvas id="tech-sig-canvas" class="sig-canvas"></canvas></div>
+            <div class="text-xs text-muted" style="margin-top:4px;">Se precarga automáticamente al elegir al técnico asignado. También puedes dibujarla o subir una foto de tu firma.</div>
           </div>
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <label class="form-label" style="margin:0;">Firma del Cliente *</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <label class="form-label" style="margin:0;">Firma del Cliente (opcional)</label>
               <button type="button" class="btn btn-sm" id="clear-client-sig">Limpiar</button>
             </div>
             <div class="sig-box"><canvas id="client-sig-canvas" class="sig-canvas"></canvas></div>
+            <div class="text-xs text-muted" style="margin-top:4px;">Si no hay personal en sitio para recibir el servicio, puedes dejar este espacio vacío y enviar el reporte.</div>
           </div>
         </div>
 
@@ -1925,8 +1939,8 @@ export function renderFieldReport(container, { navigate, params = {} }) {
   container.querySelectorAll('[data-dev-photo-type]').forEach((sel) => sel.addEventListener('change', (e) => { draft.devicePhotos[Number(sel.dataset.devPhotoType)].deviceType = e.target.value; }));
   container.querySelectorAll('[data-del-dev-photo]').forEach((btn) => btn.addEventListener('click', () => { draft.devicePhotos.splice(Number(btn.dataset.delDevPhoto), 1); renderFieldReport(container, { navigate }); }));
 
-  container.querySelector('#fr-photo-input')?.addEventListener('change', async (e) => {
-    for (const f of Array.from(e.target.files || [])) {
+  const handleFindingPhotoFiles = async (fileList) => {
+    for (const f of Array.from(fileList || [])) {
       try {
         const dataUrl = await compressImageFile(f, 800, 0.72);
         draft.photos.push({ id: generateId('ph'), dataUrl, caption: 'Hallazgo en inspección', category: 'Estructural', priority: 'Media', actionStatus: 'Abierta' });
@@ -1935,7 +1949,9 @@ export function renderFieldReport(container, { navigate, params = {} }) {
       }
     }
     renderFieldReport(container, { navigate });
-  });
+  };
+  container.querySelector('#fr-photo-input')?.addEventListener('change', (e) => handleFindingPhotoFiles(e.target.files));
+  container.querySelector('#fr-photo-camera-input')?.addEventListener('change', (e) => handleFindingPhotoFiles(e.target.files));
   container.querySelector('#fr-demo-photo-btn')?.addEventListener('click', () => {
     const caption = 'Grieta en puerta de almacén';
     draft.photos.push({ id: generateId('ph'), dataUrl: generateDemoFindingPhoto(caption, currentStation?.code || 'Inspección'), caption, category: 'Estructural', priority: 'Alta', actionStatus: 'Abierta' });
@@ -1955,8 +1971,35 @@ export function renderFieldReport(container, { navigate, params = {} }) {
   const clientCanvas = container.querySelector('#client-sig-canvas');
   if (techCanvas) techPad = createSignaturePad(techCanvas, { initialDataUrl: draft.techSignature, onChange: (url) => { draft.techSignature = url; } });
   if (clientCanvas) clientPad = createSignaturePad(clientCanvas, { initialDataUrl: draft.clientSignature, onChange: (url) => { draft.clientSignature = url; } });
-  container.querySelector('#clear-tech-sig')?.addEventListener('click', () => techPad?.clear());
-  container.querySelector('#clear-client-sig')?.addEventListener('click', () => clientPad?.clear());
+  container.querySelector('#clear-tech-sig')?.addEventListener('click', () => {
+    draft.techSignature = '';
+    techPad?.clear();
+  });
+  container.querySelector('#clear-client-sig')?.addEventListener('click', () => {
+    draft.clientSignature = '';
+    clientPad?.clear();
+  });
+  container.querySelector('#fr-reload-tech-sig')?.addEventListener('click', () => {
+    if (!tech?.signatureDataUrl) {
+      showToast('Este técnico no tiene firma guardada en Empresa y Técnicos.', 'warn');
+      return;
+    }
+    draft.techSignature = tech.signatureDataUrl;
+    techPad?.setImage(tech.signatureDataUrl);
+    showToast('Firma del técnico precargada.', 'ok', 2200);
+  });
+  container.querySelector('#fr-tech-sig-upload')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const sigUrl = await compressLogoFile(file, 420, 160);
+      draft.techSignature = sigUrl;
+      techPad?.setImage(sigUrl);
+      showToast('Firma del técnico cargada en este reporte.', 'ok', 2800);
+    } catch (err) {
+      showToast(err.message || 'No se pudo cargar la imagen de firma.', 'danger');
+    }
+  });
 
   container.querySelector('#submit-field-report-btn')?.addEventListener('click', () => {
     if (!draft.checkIn) {
@@ -2017,14 +2060,6 @@ export function renderFieldReport(container, { navigate, params = {} }) {
       }
     }
 
-    if (!draft.clientSignerName.trim()) {
-      showToast('Ingresa el nombre del encargado del cliente.', 'warn');
-      return;
-    }
-    if (!draft.techSignature || !draft.clientSignature) {
-      showToast('Captura ambas firmas digitales.', 'warn');
-      return;
-    }
     if (!draft.checkOut) {
       draft.checkOut = { ...draft.checkIn, timestamp: new Date().toISOString() };
     }
