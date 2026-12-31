@@ -56,6 +56,15 @@ export function getSupabase() {
   return clientInstance;
 }
 
+async function hasActiveCloudAuth(sb) {
+  try {
+    const { data } = await sb.auth.getSession();
+    return Boolean(data?.session?.user);
+  } catch {
+    return false;
+  }
+}
+
 export async function signInCloud(email, password) {
   const sb = getSupabase();
   if (!sb) return { error: { message: 'Librería de Supabase aún no cargada.' } };
@@ -293,6 +302,9 @@ export async function loadCloudTenantRecords(tenantId) {
 export async function saveCloudCompanyConfig(tenantId, companyObj) {
   const sb = getSupabase();
   if (!sb || !tenantId || !companyObj) return { ok: false };
+  if (!(await hasActiveCloudAuth(sb))) {
+    return { ok: false, sessionExpired: true, error: { message: 'Tu sesión en la nube expiró. Vuelve a iniciar sesión para guardar cambios.' } };
+  }
   const { error } = await sb
     .from('tenants')
     .update({
@@ -312,6 +324,9 @@ export async function saveCloudCompanyConfig(tenantId, companyObj) {
 export async function syncCloudTenantState(tenantId, tenantObj, userId = null, canSyncCollection = null) {
   const sb = getSupabase();
   if (!sb || !tenantId || !tenantObj) return { ok: false };
+  if (!(await hasActiveCloudAuth(sb))) {
+    return { ok: false, sessionExpired: true, error: { message: 'Tu sesión en la nube expiró. Vuelve a iniciar sesión para guardar cambios.' } };
+  }
 
   // 1. Actualizar configuración de empresa solo si el rol tiene permiso
   if (typeof canSyncCollection !== 'function' || canSyncCollection('__company__')) {
@@ -378,6 +393,9 @@ export async function syncCloudTenantState(tenantId, tenantObj, userId = null, c
 export async function upsertCloudRecord(tenantId, collection, item, userId = null) {
   const sb = getSupabase();
   if (!sb || !tenantId || !collection || !item?.id) return { ok: false };
+  if (!(await hasActiveCloudAuth(sb))) {
+    return { ok: false, sessionExpired: true, error: { message: 'Tu sesión en la nube expiró. Vuelve a iniciar sesión para guardar cambios.' } };
+  }
   const { error } = await sb
     .from('tenant_records')
     .upsert({
@@ -398,6 +416,9 @@ export async function upsertCloudRecord(tenantId, collection, item, userId = nul
 export async function deleteCloudRecord(tenantId, collection, id) {
   const sb = getSupabase();
   if (!sb || !tenantId || !collection || !id) return { ok: false };
+  if (!(await hasActiveCloudAuth(sb))) {
+    return { ok: false, sessionExpired: true, error: { message: 'Tu sesión en la nube expiró. Vuelve a iniciar sesión para guardar cambios.' } };
+  }
   const { error } = await sb
     .from('tenant_records')
     .delete()

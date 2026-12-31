@@ -164,6 +164,7 @@ class PlaggoStore {
     this.listeners = new Set();
     this.cloudSyncTimer = null;
     this.cloudSyncState = 'idle';
+    this.sessionExpiredNotified = false;
     this.lastLocalMutationAt = 0;
     this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS };
     this.state = this.load();
@@ -362,10 +363,19 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
           this.state.session.userId,
           (col) => this.canSyncCollection(col)
         );
+        if (res?.sessionExpired) {
+          this.markCloudSessionExpired();
+          return;
+        }
       }
       this.cloudSyncState = res?.ok ? 'synced' : 'error';
       this.notify();
     }, 800);
+  }
+
+  markCloudSessionExpired() {
+    this.cloudSyncState = 'expired';
+    this.notify();
   }
 
   async loadPlatformSettings() {
@@ -497,7 +507,13 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
       if (ctx?.platformSettings) {
         this.platformSettings = { ...DEFAULT_PLATFORM_SETTINGS, ...ctx.platformSettings };
       }
-      if (!ctx) return { ok: false };
+      if (!ctx) {
+        if (this.state.session?.isCloud && !this.state.session?.isCloudTech && !this.isOffline()) {
+          this.logout();
+          return { ok: false, sessionExpired: true, error: 'Tu sesión en la nube expiró. Inicia sesión nuevamente para sincronizar tus cambios.' };
+        }
+        return { ok: false };
+      }
       if (!ctx.profile || !ctx.tenantRow) {
         return { ok: false, error: ctx.error || 'Falta configurar las tablas o permisos en Supabase.' };
       }
@@ -804,7 +820,12 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
       if (!techRes?.ok || !techRes?.payload) return { changed: false, newOrders: [] };
 
       const prevTenant = this.getActiveTenant();
-      const prevWoIds = new Set((prevTenant?.workOrders || []).map((w) => w.id));
+      const prevWOs = Array.isArray(prevTenant?.workOrders) ? prevTenant.workOrders : [];
+      const prevWoIds = new Set(prevWOs.map((w) => w.id));
+      const woSig = (list) => JSON.stringify((list || []).map((w) => (
+        `${w.id}|${w.status || ''}|${w.technicianId || ''}|${w.scheduledAt || ''}|${w.serviceType || ''}|${(w.pesticides || []).length}`
+      )).sort());
+      const prevWoSig = woSig(prevWOs);
       const prevInvCount = (prevTenant?.inventory || []).length;
       const prevClientsJson = JSON.stringify((prevTenant?.clients || []).map((c) => ({
         id: c.id,
@@ -813,7 +834,8 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
 
       const nextRecords = techRes.payload.records || {};
       const nextWOs = Array.isArray(nextRecords.workOrders) ? nextRecords.workOrders : [];
-      const myTechId = prevTenant?.currentTechId || techRes.payload.technician?.id || '';
+      const nextWoSig = woSig(nextWOs);
+      const myTechId = prevTenant?.currentTechId || techRes.payload.tech?.id || techRes.payload.technician?.id || '';
       const newOrders = nextWOs
         .filter((w) => !prevWoIds.has(w.id) && (!myTechId || w.technicianId === myTechId) && w.status !== 'Completada' && w.status !== 'Cancelada')
         .map((w) => {
@@ -829,6 +851,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
 
       const changed = newOrders.length > 0 ||
         nextWOs.length !== prevWoIds.size ||
+        nextWoSig !== prevWoSig ||
         nextInvCount !== prevInvCount ||
         nextClientsJson !== prevClientsJson;
 
@@ -1096,6 +1119,7 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
     freshSeed.session = null;
     this.state = freshSeed;
     this.cloudSyncState = 'idle';
+    this.sessionExpiredNotified = false;
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -1417,13 +1441,17 @@ if (!Array.isArray(t.trashBin)) t.trashBin = [];
 
   upsertCloudIfOnline(collection, item) {
     if (this.state.session?.isCloud && !this.state.session?.isCloudTech && !this.isOffline() && item?.id) {
-      upsertCloudRecord(this.state.session.tenantId, collection, item, this.state.session.userId).catch(() => {});
+      upsertCloudRecord(this.state.session.tenantId, collection, item, this.state.session.userId)
+        .then((res) => { if (res?.sessionExpired) this.markCloudSessionExpired(); })
+        .catch(() => {});
     }
   }
 
   deleteCloudIfOnline(collection, id) {
     if (this.state.session?.isCloud && !this.isOffline() && id) {
-      deleteCloudRecord(this.state.session.tenantId, collection, id).catch(() => {});
+      deleteCloudRecord(this.state.session.tenantId, collection, id)
+        .then((res) => { if (res?.sessionExpired) this.markCloudSessionExpired(); })
+        .catch(() => {});
     }
   }
 

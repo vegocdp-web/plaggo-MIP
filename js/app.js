@@ -1554,9 +1554,9 @@ function renderApp() {
               <img src="./assets/plaggo-mark.png" alt="IA" class="ai-fab-icon">
               <span>Asistente MIP · IA</span>
             </button>
-            <button type="button" class="conn-pill ${offline ? 'offline' : ''}" id="toggle-offline-btn" title="Clic para probar modo sin conexión">
+            <button type="button" class="conn-pill ${offline || (state.session.isCloud && (store.cloudSyncState === 'expired' || store.cloudSyncState === 'error')) ? 'offline' : ''}" id="toggle-offline-btn" title="${state.session.isCloud && store.cloudSyncState === 'expired' ? 'Tu sesión expiró; clic para volver a iniciar sesión' : 'Clic para probar modo sin conexión'}">
               <span class="conn-dot"></span>
-              <span>${offline ? `Sin conexión (${pendingSync})` : (state.session.isCloud ? (store.cloudSyncState === 'syncing' ? 'Guardando nube...' : 'Nube conectada') : 'Demo local')}</span>
+              <span>${offline ? `Sin conexión (${pendingSync})` : (state.session.isCloud ? (store.cloudSyncState === 'expired' ? 'Sesión expirada · Reingresar' : (store.cloudSyncState === 'error' ? 'Error de sincronización' : (store.cloudSyncState === 'syncing' ? 'Guardando nube...' : 'Nube conectada'))) : 'Demo local')}</span>
             </button>
 
             <div style="display:flex;align-items:center;gap:8px;">
@@ -1873,6 +1873,12 @@ function renderApp() {
   });
 
   root.querySelector('#toggle-offline-btn')?.addEventListener('click', () => {
+    if (store.cloudSyncState === 'expired') {
+      store.logout();
+      showToast('Inicia sesión nuevamente para reconectar con la nube.', 'info', 5000);
+      renderApp();
+      return;
+    }
     const wasOffline = store.isOffline();
     store.toggleOfflineSimulation();
     showToast(wasOffline ? 'Conexión restablecida. Cola sincronizada.' : 'Modo Sin Conexión simulado activado.', wasOffline ? 'ok' : 'warn');
@@ -1977,9 +1983,20 @@ store.loadPlatformSettings().then(() => {
   if (!store.getState().session) renderApp();
 });
 
+store.subscribe(() => {
+  if (store.cloudSyncState === 'expired' && !store.sessionExpiredNotified && store.getState().session?.isCloud) {
+    store.sessionExpiredNotified = true;
+    showToast('Tu sesión en la nube expiró. Haz clic en "Sesión expirada · Reingresar" arriba para volver a entrar y guardar en la nube.', 'warn', 9000);
+    renderApp();
+  }
+});
+
 store.hydrateFromCloud().then((hyd) => {
   if (hyd?.ok) {
     activeRoute = store.getState().role === 'technician' ? 'workOrders' : 'dashboard';
+    renderApp();
+  } else if (hyd?.sessionExpired) {
+    showToast(hyd.error || 'Tu sesión en la nube expiró. Inicia sesión nuevamente para sincronizar.', 'warn', 8000);
     renderApp();
   }
 });
