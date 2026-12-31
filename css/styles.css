@@ -5004,8 +5004,8 @@ html[data-perf="lite"] .sidebar-clients:hover .sidebar-client-link:not(:hover) {
   }
 }
 
-.app-shell.no-delete-perm button:has(.trash-lid),
-.app-shell.no-delete-perm a:has(.trash-lid) {
+.app-shell.no-delete-perm button:has(.trash-lid):not(.allow-tech-delete),
+.app-shell.no-delete-perm a:has(.trash-lid):not(.allow-tech-delete) {
   display: none !important;
 }
 

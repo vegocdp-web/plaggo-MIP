@@ -868,7 +868,7 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
                     <div class="photo-card-body">
                       <div class="text-xs fw-600" style="margin-bottom:4px;">${escapeHtml(p.stationCode ? `${p.stationCode} · ` : '')}${escapeHtml(p.deviceType || 'Dispositivo')}</div>
                       <div class="text-xs text-muted" style="margin-bottom:6px;">${escapeHtml(p.caption || 'Sin descripción')}</div>
-                      <button type="button" class="btn btn-sm btn-danger btn-block" data-comp-del-dev-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
+                      <button type="button" class="btn btn-sm btn-danger btn-block allow-tech-delete" data-comp-del-dev-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
                     </div>
                   </div>
                 `;
@@ -881,7 +881,7 @@ function renderCompletedReportView(container, wo, report, { navigate }) {
                     <div class="photo-card-body">
                       <div class="text-xs fw-600" style="margin-bottom:4px;">${escapeHtml(p.category || 'Falla general')}</div>
                       <div class="text-xs text-muted" style="margin-bottom:6px;">${escapeHtml(p.caption || 'Sin descripción')}</div>
-                      <button type="button" class="btn btn-sm btn-danger btn-block" data-comp-del-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
+                      <button type="button" class="btn btn-sm btn-danger btn-block allow-tech-delete" data-comp-del-photo="${idx}">${icon('trash', 13)} Eliminar foto</button>
                     </div>
                   </div>
                 `;
@@ -1529,7 +1529,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                       ${icon('camera', 12)} + Foto
                       <input type="file" accept="image/*" multiple data-station-photo="${escapeHtml(r.code)}" style="display:none;">
                     </label>
-                    <button type="button" class="btn btn-sm btn-danger" data-del-reading="${idx}">${icon('trash', 13)}</button>
+                    <button type="button" class="btn btn-sm btn-danger allow-tech-delete" data-del-reading="${idx}">${icon('trash', 13)}</button>
                   </div>
                 </div>
                 <div class="badge ${/Captura|Actividad mayor|Consumo alto|dañada/i.test(r.status) ? 'badge-danger' : /^Sin actividad/i.test(r.status) ? 'badge-ok' : 'badge-warn'}" style="margin-top:4px;">
@@ -1559,7 +1559,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                       <select class="select" data-dev-photo-type="${idx}" style="flex:1;min-width:110px;">
                         ${['Cebadero', 'Trampa de captura', 'Lámpara UV', 'Estación / Otro'].map((t) => `<option value="${t}" ${p.deviceType === t ? 'selected' : ''}>${t}</option>`).join('')}
                       </select>
-                      <button type="button" class="btn btn-sm btn-danger" data-del-dev-photo="${idx}">${icon('trash', 13)} Eliminar</button>
+                      <button type="button" class="btn btn-sm btn-danger allow-tech-delete" data-del-dev-photo="${idx}" style="width:100%;margin-top:4px;">${icon('trash', 13)} Eliminar foto</button>
                     </div>
                   </div>
                 </div>
@@ -1600,7 +1600,7 @@ export function renderFieldReport(container, { navigate, params = {} }) {
                     <select class="select" data-photo-cat="${idx}">
                       ${['Estructural', 'Limpieza / Saneamiento', 'Almacenamiento', 'Operativa'].map((c) => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${c}</option>`).join('')}
                     </select>
-                    <button type="button" class="btn btn-sm btn-danger" data-del-photo="${idx}">${icon('trash', 13)} Eliminar</button>
+                    <button type="button" class="btn btn-sm btn-danger allow-tech-delete" data-del-photo="${idx}" style="width:100%;margin-top:4px;">${icon('trash', 13)} Eliminar foto</button>
                   </div>
                 </div>
               </div>
